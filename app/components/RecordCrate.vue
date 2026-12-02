@@ -82,6 +82,8 @@ const isPlaying = computed(
 );
 const trackTitle = computed(() => current.value.track?.title ?? current.value.artist);
 const loadingPreview = computed(() => current.value.preview.status === "pending");
+// Cover URLs whose 1×1 fill failed to load; the default cover shows through instead
+const brokenCovers = reactive(new Set<string>());
 
 function togglePreview() {
   if (current.value.preview.status === "available") void player.toggle(current.value.preview.url);
@@ -167,21 +169,28 @@ const appleMusicUrl = computed(() => {
                WebP covers (about a third of the JPEG) fade in over it: 300 px for every record, 600 px
                on top for the current one. Each size is its own img, because changing an img's src
                blanks it until the new file arrives -->
-          <div v-if="card.track?.artworkUrl" class="relative size-full">
-            <img
-              :src="coverUrl(card.track.artworkUrl, 1, 'jpg')"
-              :alt="`Album cover for ${card.track.title} by ${card.artist}`"
-              class="pointer-events-none size-full object-cover"
-              draggable="false"
-            >
-            <CoverImage
-              :src="coverUrl(card.track.artworkUrl, 300, 'webp')"
-              :loading="Math.abs(i - active) > 2 ? 'lazy' : 'eager'"
-            />
-            <CoverImage v-if="i === active" :src="coverUrl(card.track.artworkUrl, 600, 'webp')" />
-          </div>
-          <div v-else aria-hidden="true" class="flex size-full items-center justify-center bg-plum">
-            <span class="font-wide text-[calc(var(--cover)*0.32)] leading-none font-black text-paper">{{ card.artist.charAt(0) }}</span>
+          <div class="relative size-full">
+            <!-- The default cover is always underneath: a cover image paints nothing until its file
+                 arrives, and nothing at all if it fails, which left the slot see-through -->
+            <div data-testid="cover-fallback" aria-hidden="true" class="absolute inset-0 flex items-center justify-center bg-plum">
+              <span class="font-wide text-[calc(var(--cover)*0.32)] leading-none font-black text-paper">{{ card.artist.charAt(0) }}</span>
+            </div>
+            <template v-if="card.track?.artworkUrl">
+              <!-- A failed image keeps its alt for screen readers but stops covering the default -->
+              <img
+                :src="coverUrl(card.track.artworkUrl, 1, 'jpg')"
+                :alt="`Album cover for ${card.track.title} by ${card.artist}`"
+                class="pointer-events-none absolute inset-0 size-full object-cover"
+                :class="brokenCovers.has(card.track.artworkUrl) ? 'opacity-0' : ''"
+                draggable="false"
+                @error="brokenCovers.add(card.track.artworkUrl)"
+              >
+              <CoverImage
+                :src="coverUrl(card.track.artworkUrl, 300, 'webp')"
+                :loading="Math.abs(i - active) > 2 ? 'lazy' : 'eager'"
+              />
+              <CoverImage v-if="i === active" :src="coverUrl(card.track.artworkUrl, 600, 'webp')" />
+            </template>
           </div>
           <motion.div
             aria-hidden="true"

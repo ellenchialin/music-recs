@@ -812,3 +812,13 @@ Live, a second list within a minute (Jungle) answered 502. Vercel's log: `Upstre
 
 Review (/review-panel with performance, a11y, eval-integrity): nothing proven, so no judge. eval-integrity: the seed fallback can't reach the Taste Check's control genre, since `createBlindTest` looks the seeds up again (comment there updated); control candidates keep their chart tags, so both groups find iTunes artists as before. Unproven (performance): a quick flip can open a second `/api/previews` stream while the first is still running, and three linkless artists now cost three tag requests instead of one batch. If either shows up, chain the next batch after the current one.
 
+## 2026-12-02 · See-through covers
+
+Live, some covers in the crate were see-through: the record behind showed, with no default cover. The plum default (the artist's initial) was drawn only when a card had no cover URL. A card with a URL drew only its images, and an image paints nothing until its file arrives (a cold iTunes size can take a while) and nothing at all if it fails. Previews now arrive as the visitor flips, so more covers switch from "pending" to a URL while on screen.
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Fix | Always draw the default cover underneath; the images cover it once they paint. A 1×1 fill that fails to load turns transparent (keeping its alt for screen readers) so the default shows | Adopted | Tests: the default is under a cover that's still loading; a failed image stops covering it. Not reproduced live (the cache was warm by then) |
+
+Review (/review-panel with a11y, performance): nothing proven, so no judge. a11y checked that the default cover is `aria-hidden`, the cover keeps its alt, and the initial's contrast on plum is well above AA. Unproven: after a failed image, a screen reader still announces "Album cover for … by …" while only the initial shows (giving the failed image `alt=""` would end that); and a failed 300 or 600 px image leaves the blurry 1×1 fill, which is visual only.
+

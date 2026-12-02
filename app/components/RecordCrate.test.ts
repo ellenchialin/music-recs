@@ -267,6 +267,24 @@ describe("RecordCrate", () => {
       expect(sizes(wrapper, "pond")).toEqual(["1x1bb.jpg", "300x300bb.webp"]);
     });
 
+    // A cover with a URL used to paint nothing until its image arrived, and nothing at all if it
+    // failed: the slot was see-through and the record behind it showed (seen live, 2026-12-02)
+    it("keeps the default cover underneath while the cover image loads", async () => {
+      const wrapper = await mountWithArt();
+      const slide = wrapper.findAll('[aria-roledescription="slide"]')[1]!;
+      expect(slide.get('[data-testid="cover-fallback"]').text()).toBe("P");
+    });
+
+    it("shows the default cover when the cover image fails to load", async () => {
+      const wrapper = await mountWithArt();
+      const cover = wrapper.get('img[alt="Album cover for Paint Me Silver by Pond"]');
+      expect(cover.classes()).not.toContain("opacity-0");
+
+      await cover.trigger("error");
+
+      expect(cover.classes()).toContain("opacity-0");
+    });
+
     it("moves the full-size cover with the current record", async () => {
       const wrapper = await mountWithArt();
       await button(wrapper, "Next record").trigger("click");
