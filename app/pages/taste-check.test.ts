@@ -7,7 +7,12 @@ import TasteCheckPage from "./taste-check.vue";
 // so read the request body stream directly
 const readJson = <T>(event: unknown) => new Response((event as { _requestBody: ReadableStream })._requestBody).json() as Promise<T>;
 
-// Fake API: seeds containing "Nowhere" have too few previews (422); ratings reveal song 1 as recommended
+// Fake MBIDs for the seeds the tests use
+const TAME = "00000000-0000-4000-8000-000000000001";
+const NOWHERE = "00000000-0000-4000-8000-000000000002";
+const TAME_HREF = `seed=Tame+Impala&mbid=${TAME}`;
+
+// Fake API: the seed NOWHERE has too few previews (422); ratings reveal song 1 as recommended
 let started: unknown[] = [];
 let rated: unknown[] = [];
 registerEndpoint("/api/blind-tests", {
@@ -15,7 +20,7 @@ registerEndpoint("/api/blind-tests", {
   handler: async (event) => {
     const body = await readJson<{ seeds: string[] }>(event);
     started.push(body);
-    if (body.seeds.includes("Nowhere")) throw createError({ statusCode: 422, statusMessage: "Not enough songs" });
+    if (body.seeds.includes(NOWHERE)) throw createError({ statusCode: 422, statusMessage: "Not enough songs" });
     return { id: "11111111-1111-4111-8111-111111111111", songs: [0, 1, 2].map((position) => ({ position, previewUrl: `https://a.mzstatic.com/${position}.m4a` })) };
   },
 });
@@ -45,7 +50,7 @@ const mounted: Page[] = [];
 afterEach(() => {
   mounted.splice(0).forEach((page) => page.unmount());
 });
-const open = async (route = "/taste-check?seed=Tame%20Impala") => {
+const open = async (route = `/taste-check?seed=Tame%20Impala&mbid=${TAME}`) => {
   const page = await mountSuspended(TasteCheckPage, { route });
   mounted.push(page);
   return page;
@@ -79,7 +84,7 @@ describe("taste check page", () => {
     expect(note.get("#ratings-note").text()).toBe("About your ratings");
     expect(note.text()).toContain("Ratings are anonymous.");
     const link = note.findAll("a").find((a) => a.text() === "See everyone's results →");
-    expect(link?.attributes("href")).toBe("/stats?seed=Tame+Impala");
+    expect(link?.attributes("href")).toBe(`/stats?${TAME_HREF}`);
     expect(page.get('[data-testid="check-steps"]').text()).not.toContain("anonymous");
   });
 
@@ -88,7 +93,7 @@ describe("taste check page", () => {
     const page = await open();
     expect(started).toEqual([]);
     await start(page);
-    expect(started).toEqual([{ seeds: ["Tame Impala"], popularity: "balanced" }]);
+    expect(started).toEqual([{ seeds: [TAME], popularity: "balanced" }]);
   });
 
   it("plays songs without showing who they're by", async () => {
@@ -116,11 +121,11 @@ describe("taste check page", () => {
     expect(songs[1]).toContain("Random pick");
     expect(page.text()).toContain("The picks won this round.");
     // After their own result, a way to everyone's
-    expect(page.findAll("a").find((a) => a.text().includes("See everyone's results"))?.attributes("href")).toBe("/stats?seed=Tame+Impala");
+    expect(page.findAll("a").find((a) => a.text().includes("See everyone's results"))?.attributes("href")).toBe(`/stats?${TAME_HREF}`);
   });
 
   it("explains when there aren't enough songs for these artists", async () => {
-    const page = await open("/taste-check?seed=Nowhere");
+    const page = await open(`/taste-check?seed=Nowhere&mbid=${NOWHERE}`);
     await button(page, "Start")!.trigger("click");
     await vi.waitFor(() => expect(page.text()).toContain("Not enough songs with previews"));
   });
@@ -131,13 +136,24 @@ describe("taste check page", () => {
     expect(button(page, "Start")).toBeUndefined();
   });
 
+  // Links from before MBIDs name an artist without saying which one; the recommendations page asks
+  it("sends a name-only link to pick the artist first, without starting a round", async () => {
+    const page = await open("/taste-check?seed=Jungle&popularity=obscure");
+
+    expect(page.text()).toContain("Which Jungle?");
+    expect(button(page, "Start")).toBeUndefined();
+    const pick = page.findAll("a").find((a) => a.text().includes("Pick the artist"));
+    expect(pick?.attributes("href")).toBe("/recommendations?seed=Jungle&popularity=obscure");
+    expect(started).toEqual([]);
+  });
+
   it("tests the list's slider setting and links back to it", async () => {
-    const page = await open("/taste-check?seed=Tame%20Impala&popularity=obscure");
+    const page = await open(`/taste-check?seed=Tame%20Impala&mbid=${TAME}&popularity=obscure`);
 
     await start(page);
 
-    expect(started).toEqual([{ seeds: ["Tame Impala"], popularity: "obscure" }]);
+    expect(started).toEqual([{ seeds: [TAME], popularity: "obscure" }]);
     const back = page.findAll('nav[aria-label="Breadcrumb"] a').find((a) => a.text() === "Tame Impala")!;
-    expect(back.attributes("href")).toBe("/recommendations?seed=Tame+Impala&popularity=obscure");
+    expect(back.attributes("href")).toBe(`/recommendations?${TAME_HREF}&popularity=obscure`);
   });
 });

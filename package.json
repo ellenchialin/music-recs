@@ -29,6 +29,7 @@
     "record:itunes": "tsx scripts/record-itunes-fixtures.ts",
     "record:listenbrainz": "tsx scripts/record-listenbrainz-fixtures.ts",
     "record:musicbrainz": "tsx scripts/record-musicbrainz-fixtures.ts",
+    "record:genres": "tsx scripts/record-musicbrainz-genres.ts",
     "record:reasons": "tsx --env-file=.env scripts/record-reasons-fixtures.ts"
   },
   "pnpm": {

@@ -1,13 +1,15 @@
 import type { Db } from "../db/client";
-import type { LastfmClient } from "../lastfm/client";
+import type { ListenbrainzClient } from "../listenbrainz/client";
+import type { MusicbrainzClient } from "../musicbrainz/client";
 import type { DescribeEvent } from "../../shared/types/describe";
-import { checkSuggestion, describeStep, seenNames } from "../utils/taste-agent";
+import { checkSuggestion, describeStep, seenArtists } from "../utils/taste-agent";
 import { hitRateLimit } from "./rate-limit";
 import { runTasteTool } from "./taste-tools";
 
 // The taste agent: turns a description ("like Tame Impala, but for running") into 1–3 seed
-// artists. Claude decides which Last.fm lookups to make; this loop runs them, reports each step to
-// the page as it happens, and only accepts artists those lookups returned. Limits keep it cheap
+// artists. Claude decides which MusicBrainz and ListenBrainz lookups to make; this loop runs them,
+// reports each step to the page as it happens, and only accepts artists (by MBID) those lookups
+// returned. Limits keep it cheap
 // and bounded: a few lookups per run, a deadline, and a daily cap on runs
 
 // Messages in the Anthropic API's shape: text, tool calls and tool results as content blocks
@@ -24,7 +26,8 @@ export type TasteAgentEvent = DescribeEvent;
 
 type Deps = {
   db: Db;
-  lastfm: Pick<LastfmClient, "getInfo" | "getSimilar" | "searchArtists" | "getTagTopArtists">;
+  musicbrainz: Pick<MusicbrainzClient, "searchArtists" | "getArtists" | "searchByTag">;
+  listenbrainz: Pick<ListenbrainzClient, "getSimilar" | "getPopularity">;
   now: Date;
   model: TasteModel | null;
   dailyLimit?: number;
@@ -72,7 +75,7 @@ export async function runTasteAgent(
 
   try {
     const messages: AgentMessage[] = [{ role: "user", content: `<description>${description}</description>` }];
-    const seen = seenNames();
+    const seen = seenArtists();
     let lookups = 0;
     let rejected = 0;
     for (let turn = 0; turn < MAX_TURNS; turn++) {
@@ -107,7 +110,7 @@ export async function runTasteAgent(
         send({ type: "step", id: use.id, label, status: "running" });
         try {
           const outcome = await Promise.race([runTasteTool(deps, use.name, use.input), aborted]);
-          seen.add(outcome.names);
+          seen.add(outcome.artists);
           send({ type: "step", id: use.id, label, status: "done", summary: outcome.summary });
           results.push({ type: "tool_result", tool_use_id: use.id, content: JSON.stringify(outcome.result) });
         } catch (err) {

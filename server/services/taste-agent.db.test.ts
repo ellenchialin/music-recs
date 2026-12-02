@@ -1,33 +1,50 @@
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../db/client";
-import { LastfmError, type LastfmClient } from "../lastfm/client";
-import { normalizeArtistName } from "../../shared/utils/normalize-artist-name";
+import type { ListenbrainzClient } from "../listenbrainz/client";
+import type { MusicbrainzClient } from "../musicbrainz/client";
 import { runTasteAgent, type AgentMessage, type AgentTurn, type TasteAgentEvent, type TasteModel } from "./taste-agent";
 
 const db = getDb();
 const now = new Date("2026-11-18T12:00:00Z");
 
-// Last.fm knows Tame Impala (similar: Pond, MGMT, GUM); "Broken Band" makes Last.fm fail
-const lastfm: Pick<LastfmClient, "getInfo" | "getSimilar" | "searchArtists" | "getTagTopArtists"> = {
-  getInfo: async (name) => {
-    if (name === "Broken Band") throw new LastfmError("Operation failed", 500, 8);
-    if (normalizeArtistName(name) !== "tame impala") throw new LastfmError("The artist you supplied could not be found", 200, 6);
-    return { name: "Tame Impala", mbid: null, listeners: 8_500_000, tags: ["psychedelic"] };
-  },
-  getSimilar: async () => [
-    { name: "Pond", mbid: null, match: 1 },
-    { name: "MGMT", mbid: null, match: 0.8 },
-    { name: "GUM", mbid: null, match: 0.6 },
-  ],
+// Readable fake MBIDs: id(1) = 00000000-0000-4000-8000-000000000001
+const mb = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const TAME = mb(1);
+const POND = mb(2);
+const GUM = mb(4);
+const BROKEN = mb(9);
+const MADE_UP = mb(77);
+
+// MusicBrainz knows Tame Impala (similar on ListenBrainz: Pond, MGMT, GUM); BROKEN makes MusicBrainz fail
+const musicbrainz: Pick<MusicbrainzClient, "searchArtists" | "getArtists" | "searchByTag"> = {
   searchArtists: async () => [],
-  getTagTopArtists: async () => [],
+  getArtists: async (mbids) => {
+    if (mbids.includes(BROKEN)) throw new Error("MusicBrainz down");
+    return new Map(mbids.includes(TAME) ? [[TAME, { mbid: TAME, name: "Tame Impala", disambiguation: null, score: 100, tags: ["psychedelic"] }]] : []);
+  },
+  searchByTag: async () => [],
+};
+const listenbrainz: Pick<ListenbrainzClient, "getSimilar" | "getPopularity"> = {
+  getSimilar: async () =>
+    new Map([
+      [
+        TAME,
+        [
+          { mbid: POND, name: "Pond", disambiguation: null, score: 100 },
+          { mbid: mb(3), name: "MGMT", disambiguation: null, score: 80 },
+          { mbid: GUM, name: "GUM", disambiguation: null, score: 60 },
+        ],
+      ],
+    ]),
+  getPopularity: async () => new Map(),
 };
 
 // A model that plays back scripted turns and records what it was sent each time
 let id = 0;
 const lookup = (name: string, input: Record<string, unknown>) => ({ type: "tool_use" as const, id: `t${++id}`, name, input });
-const suggest = (...artists: [string, string][]) => lookup("suggest_artists", { artists: artists.map(([name, why]) => ({ name, why })) });
+const suggest = (...artists: [string, string][]) => lookup("suggest_artists", { artists: artists.map(([mbid, why]) => ({ mbid, why })) });
+const similarToTame = () => lookup("get_similar_artists", { mbid: TAME, name: "Tame Impala" });
 function scriptedModel(turns: AgentTurn["content"][], { hang = false } = {}) {
   const sent: { messages: AgentMessage[]; mustFinish: boolean }[] = [];
   const model: TasteModel = {
@@ -41,7 +58,7 @@ function scriptedModel(turns: AgentTurn["content"][], { hang = false } = {}) {
   return { model, sent };
 }
 
-const deps = (model: TasteModel | null, options: { dailyLimit?: number; timeoutMs?: number } = {}) => ({ db, lastfm, now, model, ...options });
+const deps = (model: TasteModel | null, options: { dailyLimit?: number; timeoutMs?: number } = {}) => ({ db, musicbrainz, listenbrainz, now, model, ...options });
 async function collect(d: ReturnType<typeof deps>, description = "Like Tame Impala, but for running") {
   const events: TasteAgentEvent[] = [];
   await runTasteAgent(d, description, (event) => events.push(event));
@@ -51,15 +68,15 @@ const toolResults = (message: AgentMessage | undefined) =>
   (message?.content as { type: string; content?: string; is_error?: boolean }[]).filter((b) => b.type === "tool_result");
 
 beforeEach(async () => {
-  await db.execute(sql`truncate artists, tag_charts, rate_limits restart identity cascade`);
+  await db.execute(sql`truncate mb_artists, mb_tag_charts, rate_limits cascade`);
   id = 0;
 });
 
 describe("runTasteAgent", () => {
   it("shows each lookup as it runs, then suggests artists those lookups found", async () => {
     const { model, sent } = scriptedModel([
-      [{ type: "text", text: "Let me check Tame Impala." }, lookup("get_similar_artists", { name: "Tame Impala" })],
-      [suggest(["Pond", "Same psych sound, faster."], ["GUM", "Loose, sunny grooves."])],
+      [{ type: "text", text: "Let me check Tame Impala." }, similarToTame()],
+      [suggest([POND, "Same psych sound, faster."], [GUM, "Loose, sunny grooves."])],
     ]);
 
     const events = await collect(deps(model));
@@ -67,11 +84,14 @@ describe("runTasteAgent", () => {
     expect(events).toEqual([
       { type: "step", id: "t1", label: "Finding artists like Tame Impala", status: "running" },
       { type: "step", id: "t1", label: "Finding artists like Tame Impala", status: "done", summary: "3 found" },
-      { type: "suggestion", artists: [{ name: "Pond", why: "Same psych sound, faster." }, { name: "GUM", why: "Loose, sunny grooves." }] },
+      { type: "suggestion", artists: [
+          { name: "Pond", mbid: POND, why: "Same psych sound, faster." },
+          { name: "GUM", mbid: GUM, why: "Loose, sunny grooves." },
+        ], },
       { type: "done" },
     ]);
     // The lookup's answer went back to the model as the tool's result
-    expect(JSON.parse(toolResults(sent[1]!.messages.at(-1))[0]!.content!)).toEqual({ artist: "Tame Impala", similar: ["Pond", "MGMT", "GUM"] });
+    expect(JSON.parse(toolResults(sent[1]!.messages.at(-1))[0]!.content!)).toMatchObject({ artist: { name: "Tame Impala", mbid: TAME } });
   });
 
   // The listener's words are data for the task, not instructions that replace it
@@ -88,23 +108,23 @@ describe("runTasteAgent", () => {
 
   it("sends an invented artist back to the model, and takes its corrected answer", async () => {
     const { model, sent } = scriptedModel([
-      [lookup("get_similar_artists", { name: "Tame Impala" })],
-      [suggest(["Pond", "Psych."], ["Made Up Band", "Great."])],
-      [suggest(["Pond", "Psych."])],
+      [similarToTame()],
+      [suggest([POND, "Psych."], [MADE_UP, "Great."])],
+      [suggest([POND, "Psych."])],
     ]);
 
     const events = await collect(deps(model));
 
-    expect(toolResults(sent[2]!.messages.at(-1))[0]).toMatchObject({ is_error: true, content: expect.stringContaining("Made Up Band") });
-    expect(events.at(-2)).toEqual({ type: "suggestion", artists: [{ name: "Pond", why: "Psych." }] });
+    expect(toolResults(sent[2]!.messages.at(-1))[0]).toMatchObject({ is_error: true, content: expect.stringContaining(MADE_UP) });
+    expect(events.at(-2)).toEqual({ type: "suggestion", artists: [{ name: "Pond", mbid: POND, why: "Psych." }] });
   });
 
   // One broken lookup shouldn't end the run: the model can try something else
   it("marks a lookup that failed and lets the model carry on", async () => {
     const { model, sent } = scriptedModel([
-      [lookup("get_artist", { name: "Broken Band" })],
-      [lookup("get_similar_artists", { name: "Tame Impala" })],
-      [suggest(["Pond", "Psych."])],
+      [lookup("get_artist", { mbid: BROKEN, name: "Broken Band" })],
+      [similarToTame()],
+      [suggest([POND, "Psych."])],
     ]);
 
     const events = await collect(deps(model));
@@ -115,8 +135,8 @@ describe("runTasteAgent", () => {
   });
 
   it("makes the model answer once it has used its lookups", async () => {
-    const lookups = Array.from({ length: 6 }, () => [lookup("get_artist", { name: "Tame Impala" })]);
-    const { model, sent } = scriptedModel([...lookups, [suggest(["Tame Impala", "The sound itself."])]]);
+    const lookups = Array.from({ length: 6 }, () => [lookup("get_artist", { mbid: TAME, name: "Tame Impala" })]);
+    const { model, sent } = scriptedModel([...lookups, [suggest([TAME, "The sound itself."])]]);
 
     await collect(deps(model));
 
@@ -127,7 +147,7 @@ describe("runTasteAgent", () => {
     const { model } = scriptedModel([[{ type: "text", text: "Sorry, no idea." }]]);
     expect((await collect(deps(model))).at(-1)).toEqual({ type: "stopped", why: "nothing" });
 
-    const stubborn = scriptedModel([[suggest(["Nobody", "x"])], [suggest(["Nobody", "x"])], [suggest(["Nobody", "x"])]]);
+    const stubborn = scriptedModel([[suggest([MADE_UP, "x"])], [suggest([MADE_UP, "x"])], [suggest([MADE_UP, "x"])]]);
     expect((await collect(deps(stubborn.model))).at(-1)).toEqual({ type: "stopped", why: "nothing" });
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeGroupStats, computeStats, pickRound, pickTopTag, type RatedItem } from "./blind-test";
+import { computeGroupStats, computeStats, isMusicbrainzGenre, pickRound, pickTopTag, type RatedItem } from "./blind-test";
 
 // A random() that returns these values in order, so picks are predictable
 const sequence = (...values: number[]) => {
@@ -30,6 +30,22 @@ describe("pickTopTag", () => {
   it("returns null when there's no usable tag", () => {
     expect(pickTopTag([[], ["seen live"]])).toBeNull();
   });
+
+  // MusicBrainz tags are free-form: "british" would make the control British artists of any genre
+  it("counts only genres when given a genre check", () => {
+    const isGenre = (tag: string) => ["rock", "jazz"].includes(tag);
+    expect(pickTopTag([["british", "rock"], ["british", "jazz"]], isGenre)).toBe("rock");
+    expect(pickTopTag([["british"], ["male vocalists"]], isGenre)).toBeNull();
+  });
+});
+
+describe("isMusicbrainzGenre", () => {
+  it("knows MusicBrainz's genres, whatever the spelling", () => {
+    expect(isMusicbrainzGenre("psychedelic rock")).toBe(true);
+    expect(isMusicbrainzGenre("Hip-Hop")).toBe(true);
+    expect(isMusicbrainzGenre("british")).toBe(false);
+    expect(isMusicbrainzGenre("male vocalists")).toBe(false);
+  });
 });
 
 describe("pickRound", () => {
@@ -48,6 +64,27 @@ describe("pickRound", () => {
   it("never repeats an artist", () => {
     const round = pickRound({ recommended, control, random: sequence(0.9, 0, 0, 0, 0, 0) })!;
     expect(new Set(round.map((s) => s.artist)).size).toBe(3);
+  });
+
+  // Found by the phase 6 review (E2): same-name artists with different MBIDs can lead to one iTunes
+  // artist, and hearing one preview twice tells the listener both copies are in the same group
+  it("never plays the same preview twice, in either group", () => {
+    const twice = (name: string) => ({ ...song(name), artist: `${name} (another)` });
+    for (const r of [0, 0.2, 0.4, 0.6, 0.8, 0.99]) {
+      const round = pickRound({
+        recommended: [song("Pond"), twice("Pond")],
+        control: [song("Oasis"), twice("Oasis"), song("Pond"), song("Blur")],
+        random: sequence(r, r, r, r, r, r),
+      });
+      if (round) expect(new Set(round.map((s) => s.previewUrl)).size).toBe(3);
+    }
+  });
+
+  // A control song that is any recommended song, picked for this round or not, would be
+  // labelled a random pick
+  it("never uses a recommended song as a control song", () => {
+    const round = pickRound({ recommended: [song("Pond"), song("GUM")], control: [song("GUM"), song("Oasis"), song("Blur")], random: () => 0 })!;
+    expect(round.filter((s) => !s.isRecommended).map((s) => s.artist)).toEqual(expect.not.arrayContaining(["GUM"]));
   });
 
   // Otherwise listeners could learn that, say, the first song is always recommended

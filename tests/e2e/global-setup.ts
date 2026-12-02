@@ -1,26 +1,22 @@
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getDb } from "../../server/db/client";
+import { getArtistSongs } from "../../server/cache/artist-songs";
+import { getArtistsByMbid } from "../../server/cache/artists";
+import { getGenreChart } from "../../server/cache/genre-charts";
 import type { ItunesClient } from "../../server/itunes/client";
-import { getArtist } from "../../server/cache/lastfm";
-import { getTagChart } from "../../server/cache/tag-charts";
-import { getArtistTrack } from "../../server/cache/tracks";
-import { createLastfmClient, type LastfmClient } from "../../server/lastfm/client";
+import { createLastfmClient } from "../../server/lastfm/client";
 import type { ListenbrainzClient } from "../../server/listenbrainz/client";
 import type { MusicbrainzClient } from "../../server/musicbrainz/client";
-import info from "../../server/lastfm/fixtures/info-radiohead.json" with { type: "json" };
 import similar from "../../server/lastfm/fixtures/similar-radiohead.json" with { type: "json" };
-import { getRecommendations, type RecommendationCard } from "../../server/services/recommendations";
 import { getRecommendationsV3 } from "../../server/services/recommendations-v3";
-import { pickTopTag } from "../../server/utils/blind-test";
-import { normalizeArtistName } from "../../shared/utils/normalize-artist-name";
+import { isMusicbrainzGenre, pickTopTag } from "../../server/utils/blind-test";
 import { prepareDatabase } from "../setup/db-global-setup";
 import { E2E_DATABASE_URL, FAKE_LASTFM_API_KEY, RADIOHEAD, assertLocalDatabase, previewUrl } from "./outside-world";
 
 // Fills the cache tables by running the real cache functions against fake clients, so the
 // server under test finds everything in Postgres and never needs MusicBrainz, ListenBrainz,
-// Last.fm or iTunes. Recommendations run on v3 (MBIDs); the Taste Check still runs on v2 (names)
-// until phase 6 of docs/plans/replace-lastfm.md, so both are seeded
+// Last.fm or iTunes. Everything runs on v3 (MBIDs)
 export default async function setup() {
   assertLocalDatabase(E2E_DATABASE_URL);
   await prepareDatabase(E2E_DATABASE_URL);
@@ -38,39 +34,18 @@ export default async function setup() {
       end $$`);
 
     await seedV3(db);
-
-    const deps = { db, lastfm, itunes, now: new Date() };
-    const level0 = await getRecommendations(deps, { seeds: ["Radiohead"] });
-    assertComplete("Radiohead", level0.recommendations);
-
-    // The slider: the further down the plain list, the more listeners, so Mainstream brings the
-    // last record to the front
-    level0.recommendations.forEach((r, i) => LISTENERS.set(normalizeArtistName(r.artist), (i + 1) * 1000));
-    const mainstream = await getRecommendations(deps, { seeds: ["Radiohead"], popularity: "mainstream" });
-    assertComplete("Radiohead, mainstream", mainstream.recommendations);
-
-    // Explore from the first record, with the same exclude list the page sends
-    const first = level0.recommendations[0]!.artist;
-    const exclude = ["Radiohead", ...level0.recommendations.map((r) => r.artist)];
-    const level1 = await getRecommendations(deps, { seeds: [first], exclude });
-    assertComplete(`Explore from ${first}`, level1.recommendations);
-
-    // The Taste Check's random picks: Radiohead's genre chart, and a track for every artist on it
-    const controlTag = pickTopTag([(await getArtist(deps, "Radiohead")).tags])!;
-    const chart = await getTagChart({ ...deps, lastfm: { getTagTopArtists: async () => CONTROL } }, controlTag);
-    for (const artist of chart) await getArtistTrack(deps, artist);
   } finally {
     await db.$client.end();
   }
 }
 
-// The same three requests as v2 below, on MBIDs: the list, Mainstream, and one explored level
+// The list, Mainstream, one explored level, and what a Taste Check round looks up
 async function seedV3(db: ReturnType<typeof getDb>) {
   const deps = { db, musicbrainz, listenbrainz, itunes: itunesV3, now: new Date() };
   const level0 = await getRecommendationsV3(deps, { seeds: [RADIOHEAD.mbid] });
   assertComplete("v3 Radiohead", level0.recommendations);
 
-  level0.recommendations.forEach((r, i) => LISTENERS_V3.set(r.mbid!, (i + 1) * 1000));
+  level0.recommendations.forEach((r, i) => LISTENERS.set(r.mbid!, (i + 1) * 1000));
   const mainstream = await getRecommendationsV3(deps, { seeds: [RADIOHEAD.mbid], popularity: "mainstream" });
   assertComplete("v3 Radiohead, mainstream", mainstream.recommendations);
 
@@ -78,61 +53,37 @@ async function seedV3(db: ReturnType<typeof getDb>) {
   const exclude = [RADIOHEAD.mbid, ...level0.recommendations.map((r) => r.mbid!)];
   const level1 = await getRecommendationsV3(deps, { seeds: [first], exclude });
   assertComplete(`v3 explore from ${level0.recommendations[0]!.artist}`, level1.recommendations);
+
+  // The Taste Check's random picks: Radiohead's genre chart, and a song for every artist on it,
+  // since a round may draw any of them
+  const seedTags = [...(await getArtistsByMbid(deps, [RADIOHEAD.mbid])).values()].map((a) => a.tags);
+  const controlTag = pickTopTag(seedTags, isMusicbrainzGenre);
+  if (!controlTag) throw new Error("E2E seed: Radiohead's tags have no MusicBrainz genre");
+  const chart = await getGenreChart(deps, controlTag);
+  const songs = await getArtistSongs(deps, chart);
+  if (songs.size < CONTROL.length) throw new Error(`E2E seed incomplete (Taste Check): songs for ${songs.size} of ${CONTROL.length} chart artists`);
 }
 
-// getRecommendations turns a failed preview into a card with an error instead of throwing, so
+// getRecommendationsV3 turns a failed preview into a card with an error instead of throwing, so
 // check here rather than let the test fail later with a confusing symptom
-function assertComplete(level: string, recommendations: RecommendationCard[]) {
+type Card = Awaited<ReturnType<typeof getRecommendationsV3>>["recommendations"][number];
+function assertComplete(level: string, recommendations: Card[]) {
   const missing = recommendations.filter((r) => r.preview.status !== "available").map((r) => r.artist);
   if (recommendations.length === 0 || missing.length > 0) {
     throw new Error(`E2E seed incomplete (${level}): ${recommendations.length} cards, no preview for ${missing.join(", ") || "-"}`);
   }
 }
 
-// Radiohead's info and similar artists come from the recorded fixtures, through the real client
-// and its zod schemas
-const fixtures: Record<string, unknown> = {
-  "artist.getInfo": info.body,
-  "artist.getSimilar": similar.body,
-};
+// Radiohead's similar artists come from the recorded Last.fm fixture, through the real client
+// and its zod schemas: a real-looking list of names
 const recorded = createLastfmClient({
   apiKey: FAKE_LASTFM_API_KEY,
-  fetch: async (input) => {
-    const method = new URL(String(input)).searchParams.get("method")!;
-    if (!(method in fixtures)) throw new Error(`No E2E fixture for ${method}`);
-    return Response.json(fixtures[method]);
-  },
+  fetch: async () => Response.json(similar.body),
 });
 
-// As many as a round looks up, so every one is cached whichever it picks
-const CONTROL = Array.from({ length: 6 }, (_, i) => ({ name: `Chart Artist ${i + 1}`, mbid: null }));
-
-// There are no fixtures for every recommended artist's top track, so each gets one made-up
-// song whose preview is served by the tests
+// There are no fixtures for every recommended artist's songs, so each gets one made-up song
+// whose preview is served by the tests
 const TITLE = "E2E Song";
-// Listener counts for the slider, filled in by the seed above
-const LISTENERS = new Map<string, number>();
-
-// Any other artist is a slider candidate or the one the test explores from: made-up info and
-// twelve made-up similar artists, so the next level shows only new names
-const isRadiohead = (name: string) => normalizeArtistName(name) === "radiohead";
-const lastfm: Pick<LastfmClient, "getInfo" | "getSimilar" | "getTopTracks" | "searchArtists"> = {
-  getInfo: async (name) => (isRadiohead(name) ? recorded.getInfo(name) : { name, mbid: null, listeners: LISTENERS.get(normalizeArtistName(name)) ?? 1000, tags: ["rock"] }),
-  getSimilar: async (name, options) =>
-    isRadiohead(name)
-      ? recorded.getSimilar(name, options)
-      : Array.from({ length: 12 }, (_, i) => ({ name: `${name} Circle ${i + 1}`, mbid: null, match: 1 - i / 20 })),
-  getTopTracks: async () => [{ name: TITLE, mbid: null, playcount: 1, listeners: 1 }],
-  searchArtists: async () => [],
-};
-
-const itunes: Pick<ItunesClient, "searchTracks"> = {
-  // The term is "<artist> <title>"
-  searchTracks: async (term) => {
-    const artist = term.slice(0, -TITLE.length - 1);
-    return [{ id: 1, name: TITLE, artist, album: null, previewUrl: previewUrl(artist), artworkUrl: null }];
-  },
-};
 
 // v3's fake outside world. Radiohead's similar artists are the recorded Last.fm ones, so the list
 // looks real; anyone else gets twelve made-up "<name> Circle n", so the next level shows only new
@@ -142,9 +93,16 @@ const fakeMbid = (name: string) => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 };
 const NAMES = new Map<string, string>([[RADIOHEAD.mbid, RADIOHEAD.name]]);
-const LISTENERS_V3 = new Map<string, number>();
+const LISTENERS = new Map<string, number>();
 
-const musicbrainz: Pick<MusicbrainzClient, "getArtists" | "getAppleMusicArtistId"> = {
+// Radiohead's genre chart, as many as a round looks up, so every one is cached whichever it picks
+const CONTROL = Array.from({ length: 6 }, (_, i) => {
+  const name = `Chart Artist ${i + 1}`;
+  return { mbid: fakeMbid(name), name, disambiguation: null, score: 100, tags: ["rock"] };
+});
+
+// Everyone is tagged "rock", on MusicBrainz's genre list, so it's the Taste Check's control genre
+const musicbrainz: Pick<MusicbrainzClient, "getArtists" | "getAppleMusicArtistId" | "searchByTag"> = {
   getArtists: async (mbids) =>
     new Map(
       mbids
@@ -153,6 +111,7 @@ const musicbrainz: Pick<MusicbrainzClient, "getArtists" | "getAppleMusicArtistId
     ),
   // No Apple Music links, so every artist is found by an iTunes artist search
   getAppleMusicArtistId: async () => null,
+  searchByTag: async () => CONTROL,
 };
 
 const listenbrainz: Pick<ListenbrainzClient, "getSimilar" | "getPopularity"> = {
@@ -174,7 +133,7 @@ const listenbrainz: Pick<ListenbrainzClient, "getSimilar" | "getPopularity"> = {
     }
     return bySeed;
   },
-  getPopularity: async (mbids) => new Map(mbids.map((m) => [m, { listeners: LISTENERS_V3.get(m) ?? 1000, listens: 1 }])),
+  getPopularity: async (mbids) => new Map(mbids.map((m) => [m, { listeners: LISTENERS.get(m) ?? 1000, listens: 1 }])),
 };
 
 // iTunes artist IDs by name, and back

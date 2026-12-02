@@ -26,6 +26,7 @@ Run `nvm use` first (Node 24; Nuxt doesn't support Homebrew's Node 25).
 | `pnpm record:lastfm` | Re-record `server/lastfm/fixtures/` from the real Last.fm API (needs `LASTFM_API_KEY` in `.env`; tests don't) |
 | `pnpm record:itunes` | Re-record `server/itunes/fixtures/` from the real iTunes Search API (no key needed) |
 | `pnpm record:musicbrainz` / `pnpm record:listenbrainz` | Re-record `server/musicbrainz/fixtures/` / `server/listenbrainz/fixtures/` (no key; MusicBrainz allows 1 request a second and often answers 503, so the script waits and retries) |
+| `pnpm record:genres` | Re-record MusicBrainz's genre list into `server/musicbrainz/genres.json` (one request, no key). The Taste Check's control genre must be on it |
 | `pnpm record:reasons` | Ask Claude for real reasons for a few seed sets, print them for a quality check and save the first answer's raw event stream to `server/llm/fixtures/`. The only deliberate Claude call: run by hand when the prompt changes (needs `ANTHROPIC_API_KEY`, `LASTFM_API_KEY` and `pnpm db:up`) |
 | `graphify update .` | Rebuild the code knowledge graph in `graphify-out/` (local, no LLM). Install once: `python3 -m venv ~/.local/share/graphify-venv && ~/.local/share/graphify-venv/bin/pip install graphifyy`, then link `bin/graphify` into `~/.local/bin` |
 

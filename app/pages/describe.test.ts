@@ -8,6 +8,8 @@ const readJson = <T>(event: unknown) => new Response((event as { _requestBody: R
 
 // Fake agent, streamed like the real one. The description picks the run: "running" finds Pond and
 // GUM; "off", "limit", "failed", "timeout" and "nothing" end that way; "slow" waits for the gate
+const POND = "00000000-0000-4000-8000-000000000002";
+const GUM = "00000000-0000-4000-8000-000000000004";
 const sse = (event: string, data: object) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 let sent: string[] = [];
 let gate: Promise<void> | null = null;
@@ -38,7 +40,7 @@ registerEndpoint("/api/describe", {
       sse("step", { ...step, status: "running" }) +
       sse("step", { ...step, status: "done", summary: "3 found" }) +
       sse("step", { id: "t2", label: "Looking up Broken Band", status: "failed" }) +
-      sse("suggestion", { artists: [{ name: "Pond", why: "Same psych sound, faster." }, { name: "GUM", why: "Loose, sunny grooves." }] }) +
+      sse("suggestion", { artists: [{ name: "Pond", mbid: POND, why: "Same psych sound, faster." }, { name: "GUM", mbid: GUM, why: "Loose, sunny grooves." }] }) +
       sse("done", {})
     );
   },
@@ -145,17 +147,17 @@ describe("describe page", () => {
     const page = await open();
     await run(page, "running");
 
-    await vi.waitFor(() => expect(useSeedsStore().seeds).toEqual([{ name: "Pond", mbid: null }, { name: "GUM", mbid: null }]));
+    await vi.waitFor(() => expect(useSeedsStore().seeds).toEqual([{ name: "Pond", mbid: POND }, { name: "GUM", mbid: GUM }]));
     expect(page.text()).toContain("Start from these artists");
     expect(page.text()).toContain("Same psych sound, faster.");
     await page.get('button[aria-label="Remove GUM"]').trigger("click");
-    expect(useSeedsStore().seeds).toEqual([{ name: "Pond", mbid: null }]);
+    expect(useSeedsStore().seeds).toEqual([{ name: "Pond", mbid: POND }]);
     // Reviewing, not searching: adding artists by name is the home page's "By artist"
     expect(page.find('input[role="combobox"]').exists()).toBe(false);
 
     await button(page, "Recommend")!.trigger("click");
 
-    await vi.waitFor(() => expect(useRouter().currentRoute.value).toMatchObject({ path: "/recommendations", query: { seed: ["Pond"] } }));
+    await vi.waitFor(() => expect(useRouter().currentRoute.value).toMatchObject({ path: "/recommendations", query: { seed: ["Pond"], mbid: [POND] } }));
   });
 
   it("asks to keep one artist when every pick was removed", async () => {

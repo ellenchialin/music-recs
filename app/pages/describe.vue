@@ -45,11 +45,10 @@ function onEvent({ event, data }: { event: string; data: string }) {
     const at = steps.value.findIndex((s) => s.id === step.id);
     steps.value = at < 0 ? [...steps.value, step] : steps.value.map((s, i) => (i === at ? step : s));
   } else if (payload.type === "suggestion") {
-    whyFor.value = Object.fromEntries(payload.artists.map((a) => [a.name, a.why]));
+    // By MBID: two picks can share a name
+    whyFor.value = Object.fromEntries(payload.artists.map((a) => [a.mbid, a.why]));
     // The picks the visitor reviews are the same seeds the home page keeps
-    // Names only until phase 6 moves the agent to MusicBrainz: the recommendations page asks which
-    // artist each one meant
-    store.seeds = payload.artists.map((a) => ({ name: a.name, mbid: null }));
+    store.seeds = payload.artists.map((a) => ({ name: a.name, mbid: a.mbid }));
   } else if (payload.type === "done") {
     phase.value = "done";
   } else {
@@ -242,7 +241,7 @@ useShareMeta(() => ({
                   @click="store.remove(seed)"
                 >×</button>
               </span>
-              <span v-if="whyFor[seed.name]" class="text-sm">{{ whyFor[seed.name] }}</span>
+              <span v-if="seed.mbid && whyFor[seed.mbid]" class="text-sm">{{ whyFor[seed.mbid] }}</span>
             </motion.li>
           </AnimatePresence>
         </ul>

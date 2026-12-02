@@ -98,6 +98,17 @@ export const mbArtists = pgTable(
   (t) => [index("mb_artists_name_norm").on(t.nameNorm), check("mb_artists_listeners_non_negative", sql`${t.listeners} >= 0`)],
 );
 
+// A genre's most-listened artists, for the Taste Check's control songs and the By vibe agent:
+// MusicBrainz's artists carrying the tag, ranked by ListenBrainz listeners. Replaces tag_charts
+// (names from Last.fm) once v2 is gone
+export const mbTagCharts = pgTable("mb_tag_charts", {
+  // The tag as searched, trimmed and lowercased; not tagKey(), which would merge "rb" and "r&b"
+  tagKey: text("tag_key").primaryKey(),
+  // Chart order; each is a row in mb_artists
+  artistMbids: uuid("artist_mbids").array().notNull(),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+});
+
 // An artist's ListenBrainz similar list, replaced as a whole when stale. Both sides are rows in
 // mb_artists, so names come from there
 export const mbArtistSimilar = pgTable(

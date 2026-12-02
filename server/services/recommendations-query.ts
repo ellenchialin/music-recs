@@ -4,7 +4,7 @@ import { DEFAULT_POPULARITY, POPULARITY_SETTINGS } from "../../shared/types/popu
 // ?seed=<mbid>&seed=<mbid>&exclude=<mbid>. Artists are MusicBrainz IDs: names are ambiguous (two
 // Steve Lacys), so the page resolves names before asking. h3 gives a string for one value and an
 // array for several; normalize to arrays
-const mbid = z.string().trim().toLowerCase().uuid();
+export const mbid = z.string().trim().toLowerCase().uuid();
 const oneOrMany = z.union([mbid, z.array(mbid)]).transform((v) => (Array.isArray(v) ? v : [v]));
 
 const listQuery = z.object({
