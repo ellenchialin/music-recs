@@ -95,13 +95,17 @@ describe("searchArtists", () => {
 });
 
 describe("lookupSongs", () => {
-  it("lists an artist's songs by iTunes ID, most popular first, each with its own artist ID", async () => {
+  // One request for a whole list: iTunes applies the limit to each artist
+  it("lists several artists' songs in one request, most popular first, each with its own artist ID", async () => {
     const { fetch, calls } = fakeFetch(200, lookupSongs.body);
 
-    const songs = await createItunesClient({ fetch }).lookupSongs(825833522, { limit: 10 });
+    const songs = await createItunesClient({ fetch }).lookupSongs([825833522, 53698], { limit: 10 });
 
+    expect(calls).toHaveLength(1);
     expect(calls[0]?.pathname).toBe("/lookup");
-    expect(Object.fromEntries(calls[0]?.searchParams ?? [])).toMatchObject({ id: "825833522", entity: "song", limit: "10", country: "TW" });
+    expect(Object.fromEntries(calls[0]?.searchParams ?? [])).toMatchObject({ id: "825833522,53698", entity: "song", limit: "10", country: "TW" });
+    expect(songs.filter((s) => s.artistId === 825833522)).toHaveLength(10);
+    expect(songs.filter((s) => s.artistId === 53698).length).toBeGreaterThan(0);
     // The artist entry that heads the answer isn't a song
     expect(songs[0]).toMatchObject({ name: "Casio", artist: "Jungle", artistId: 825833522 });
     expect(songs.every((s) => s.previewUrl === null || s.previewUrl.startsWith("https://"))).toBe(true);
@@ -110,7 +114,7 @@ describe("lookupSongs", () => {
   it("keeps songs by others that feature the artist, marked with their own artist ID", async () => {
     const { fetch } = fakeFetch(200, lookupSongs.body);
 
-    const songs = await createItunesClient({ fetch }).lookupSongs(53698);
+    const songs = await createItunesClient({ fetch }).lookupSongs([53698]);
 
     expect(songs.some((s) => s.artistId !== 53698 && s.name.includes("Steve Lacy"))).toBe(true);
   });

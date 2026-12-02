@@ -1,0 +1,1 @@
+ALTER TABLE "mb_artist_songs" ADD COLUMN "song_fetched_at" timestamp with time zone;

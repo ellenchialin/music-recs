@@ -47,7 +47,9 @@ function onEvent({ event, data }: { event: string; data: string }) {
   } else if (payload.type === "suggestion") {
     whyFor.value = Object.fromEntries(payload.artists.map((a) => [a.name, a.why]));
     // The picks the visitor reviews are the same seeds the home page keeps
-    store.seeds = payload.artists.map((a) => a.name);
+    // Names only until phase 6 moves the agent to MusicBrainz: the recommendations page asks which
+    // artist each one meant
+    store.seeds = payload.artists.map((a) => ({ name: a.name, mbid: null }));
   } else if (payload.type === "done") {
     phase.value = "done";
   } else {
@@ -225,22 +227,22 @@ useShareMeta(() => ({
           <AnimatePresence>
             <motion.li
               v-for="(seed, i) in store.seeds"
-              :key="seed"
+              :key="seed.mbid ?? seed.name"
               class="flex flex-col gap-1"
               v-bind="fadeUp"
               :transition="{ ...spring.smooth, delay: i * staggerStep }"
             >
               <span class="flex max-w-full items-stretch self-start border-3 border-ink bg-ink text-paper">
                 <span aria-hidden="true" class="w-2.5 shrink-0" :class="['bg-coral', 'bg-pink', 'bg-teal-deep'][i % 3]" />
-                <span class="truncate py-1 pr-1 pl-3 text-base font-medium">{{ seed }}</span>
+                <span class="truncate py-1 pr-1 pl-3 text-base font-medium">{{ seed.name }}</span>
                 <button
                   type="button"
-                  :aria-label="`Remove ${seed}`"
+                  :aria-label="`Remove ${seed.name}`"
                   class="shrink-0 px-2.5 text-lg leading-none font-bold text-paper-muted hover:text-paper"
                   @click="store.remove(seed)"
                 >×</button>
               </span>
-              <span v-if="whyFor[seed]" class="text-sm">{{ whyFor[seed] }}</span>
+              <span v-if="whyFor[seed.name]" class="text-sm">{{ whyFor[seed.name] }}</span>
             </motion.li>
           </AnimatePresence>
         </ul>

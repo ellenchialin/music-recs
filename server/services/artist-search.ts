@@ -1,24 +1,45 @@
-import type { ArtistSearchResult } from "../lastfm/schemas";
-import { toArtistSuggestions, type ArtistSuggestion } from "../utils/artist-suggestions";
-import { mergeSuggestions, startsAWord, withoutLastWord } from "../../shared/utils/suggestion-match";
+import { getListeners } from "../cache/artists";
+import type { Db } from "../db/client";
+import { mbArtists } from "../db/schema";
+import type { ListenbrainzClient } from "../listenbrainz/client";
+import type { MusicbrainzClient } from "../musicbrainz/client";
+import { normalizeArtistName } from "../../shared/utils/normalize-artist-name";
+import type { Suggestion } from "../../shared/utils/suggestion-match";
 
-// Last.fm's artist search matches whole words, so "hiatus kai" finds nothing while the visitor is
-// still typing. With more than one word, also search without the last one ("hiatus") at the same
-// time and keep the names that start with what's typed. Those come first; Last.fm's own, looser
-// matches follow (they catch typos like "Tame Impalla")
+// Type-ahead from MusicBrainz, for names our own table doesn't know yet. Every match is shown with
+// its disambiguation line, so the visitor picks the right Jungle; the MBID travels with the seed.
+// One MusicBrainz request per text: its budget is one a second for the whole site, so there's no
+// second search for a half-typed last word (our own table covers prefixes)
+
+type Deps = {
+  db: Db;
+  musicbrainz: Pick<MusicbrainzClient, "searchArtists">;
+  listenbrainz: Pick<ListenbrainzClient, "getPopularity">;
+  now: Date;
+};
+
+const SEARCH_LIMIT = 15;
 const LIMIT = 8;
 
-// search: Last.fm's artist.search; the route passes a cached one, so "hiatus kai", "hiatus kaiy"
-// and so on reuse one search for "hiatus" instead of spending Last.fm's budget on each keystroke
-type Search = (q: string, limit: number) => Promise<ArtistSearchResult[]>;
+// Exact name matches first: Enter takes the top suggestion, and "Jungle" must mean a band called
+// Jungle even though Jungle Brothers has more listeners. Then ListenBrainz listeners, then
+// MusicBrainz's text-match order
+export async function searchArtistSuggestions(deps: Deps, typed: string): Promise<Suggestion[]> {
+  const found = await deps.musicbrainz.searchArtists(typed, { limit: SEARCH_LIMIT });
+  if (found.length === 0) return [];
 
-export async function searchArtistSuggestions(search: Search, typed: string): Promise<ArtistSuggestion[]> {
-  const wider = withoutLastWord(typed);
-  const [exact, widerResults] = await Promise.all([
-    search(typed, 15),
-    // A bonus: if it fails, the main search still answers
-    wider ? search(wider, 30).catch(() => []) : Promise.resolve([]),
-  ]);
-  const started = toArtistSuggestions(widerResults.filter((r) => startsAWord(r.name, typed)), LIMIT);
-  return mergeSuggestions(started, toArtistSuggestions(exact, LIMIT), LIMIT);
+  // Stored as name-only rows, like similar artists: tags come later, when they're needed.
+  // Existing rows keep what was looked up
+  await deps.db
+    .insert(mbArtists)
+    .values(found.map((a) => ({ mbid: a.mbid, name: a.name, nameNorm: normalizeArtistName(a.name), disambiguation: a.disambiguation })))
+    .onConflictDoNothing();
+  const listeners = await getListeners(deps, found.map((a) => a.mbid));
+
+  const wanted = normalizeArtistName(typed);
+  return found
+    .map((a, order) => ({ a, order, exact: normalizeArtistName(a.name) === wanted, count: listeners.get(a.mbid) ?? null }))
+    .sort((x, y) => Number(y.exact) - Number(x.exact) || (y.count ?? -1) - (x.count ?? -1) || x.order - y.order)
+    .slice(0, LIMIT)
+    .map(({ a, count }) => ({ name: a.name, mbid: a.mbid, disambiguation: a.disambiguation, listeners: count }));
 }

@@ -4,7 +4,7 @@ import { getDb } from "../db/client";
 import { ItunesError } from "../itunes/client";
 import type { ItunesSong } from "../itunes/schemas";
 import { SeedNotFoundError } from "./recommendations";
-import { getRecommendationsV3 } from "./recommendations-v3";
+import { getRecommendationsV3, streamPreviewsV3, type PreviewEventV3 } from "./recommendations-v3";
 
 const db = getDb();
 const now = new Date("2026-12-03T12:00:00Z");
@@ -12,7 +12,14 @@ const now = new Date("2026-12-03T12:00:00Z");
 // Readable fake MBIDs: id(1) = 00000000-0000-4000-8000-000000000001
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-type FakeArtist = { name: string; tags?: string[]; similar?: [number, number][]; listeners?: number; song?: "found" | "none" | "error" };
+type FakeArtist = {
+  name: string;
+  tags?: string[];
+  similar?: [number, number][];
+  listeners?: number;
+  song?: "found" | "none" | "error";
+  linkFails?: boolean;
+};
 
 // A fake world every fake client answers from, keyed by MBID number; each call is recorded
 function fakeWorld(artists: Record<number, FakeArtist>) {
@@ -46,6 +53,7 @@ function fakeWorld(artists: Record<number, FakeArtist>) {
         // The iTunes artist ID is the fake artist's number
         getAppleMusicArtistId: async (mbid: string) => {
           calls.push("mb apple");
+          if (byMbid.get(mbid)?.linkFails) throw new Error("MusicBrainz 503");
           return byMbid.get(mbid)?.n ?? null;
         },
       },
@@ -69,11 +77,12 @@ function fakeWorld(artists: Record<number, FakeArtist>) {
           calls.push("itunes artists");
           return [];
         },
-        lookupSongs: async (artistId: number) => {
-          calls.push("itunes songs");
-          const mode = byMbid.get(id(artistId))?.song ?? "found";
-          if (mode === "error") throw new ItunesError("song lookup: HTTP 503", 503);
-          return mode === "none" ? [] : [songFor(artistId)];
+        // Like iTunes: one request for several artists; a failing artist fails the whole request
+        lookupSongs: async (artistIds: number[]) => {
+          calls.push(`itunes songs ${artistIds.length}`);
+          const modes = artistIds.map((n) => byMbid.get(id(n))?.song ?? "found");
+          if (modes.includes("error")) throw new ItunesError("song lookup: HTTP 503", 503);
+          return artistIds.filter((_, i) => modes[i] === "found").map(songFor);
         },
       },
     },
@@ -167,12 +176,29 @@ describe("getRecommendationsV3", () => {
   });
 
   it("gives one record an error preview when its lookup fails, without failing the list", async () => {
-    const w = world({ 3: { name: "Pond", song: "error" } });
+    const w = world({ 3: { name: "Pond", linkFails: true } });
 
     const result = await getRecommendationsV3(w.deps, { seeds: [id(1), id(2)], previews: "wait" });
 
     expect(result.recommendations.find((r) => r.artist === "Pond")).toMatchObject({ track: null, preview: { status: "error" } });
     expect(result.recommendations.find((r) => r.artist === "MGMT")?.preview.status).toBe("available");
+  });
+
+  // Review S1: the site-wide iTunes budget is 20 a minute
+  it("looks up every record's song in one iTunes request", async () => {
+    const w = world();
+
+    await getRecommendationsV3(w.deps, { seeds: [id(1), id(2)], previews: "wait" });
+
+    expect(w.calls.filter((c) => c.startsWith("itunes"))).toEqual(["itunes songs 4"]);
+  });
+
+  it("answers with error previews when the song lookup fails, rather than failing the list", async () => {
+    const w = world({ 3: { name: "Pond", song: "error" } });
+
+    const result = await getRecommendationsV3(w.deps, { seeds: [id(1), id(2)], previews: "wait" });
+
+    expect(result.recommendations.map((r) => r.preview.status)).toEqual(["error", "error", "error", "error"]);
   });
 
   it("answers with cached songs only, leaving the rest pending, when previews are 'cached'", async () => {
@@ -234,3 +260,50 @@ describe("getRecommendationsV3", () => {
     expect(w.calls).toEqual([]);
   });
 });
+
+describe("streamPreviewsV3", () => {
+  // Fills mb_artists the way a list does, so the records are known
+  async function listed(w: ReturnType<typeof world>) {
+    await getRecommendationsV3(w.deps, { seeds: [id(1), id(2)], previews: "cached" });
+    w.calls.length = 0;
+  }
+
+  it("sends the nearest records' previews first, then the rest, then done", async () => {
+    const w = world();
+    await listed(w);
+    const events: PreviewEventV3[] = [];
+
+    await streamPreviewsV3(w.deps, [id(5), id(6), id(3), id(4)], (e) => events.push(e));
+
+    expect(events.map((e) => (e.type === "preview" ? `${e.mbid.slice(-1)} ${e.preview.status}` : e.type))).toEqual([
+      "5 available",
+      "6 available",
+      "3 available",
+      "4 available",
+      "done",
+    ]);
+    expect(w.calls.filter((c) => c.startsWith("itunes"))).toEqual(["itunes songs 3", "itunes songs 1"]);
+  });
+
+  it("answers an MBID we don't know with no preview, without calling anything", async () => {
+    const w = world();
+    const events: PreviewEventV3[] = [];
+
+    await streamPreviewsV3(w.deps, [id(77)], (e) => events.push(e));
+
+    expect(events).toEqual([{ type: "preview", mbid: id(77), track: null, preview: { status: "unavailable" } }, { type: "done" }]);
+    expect(w.calls).toEqual([]);
+  });
+
+  it("stops sending once the visitor has left", async () => {
+    const w = world();
+    await listed(w);
+    const left = new AbortController();
+    const events: PreviewEventV3[] = [];
+
+    await streamPreviewsV3(w.deps, [id(5), id(6), id(3), id(4)], (e) => (events.push(e), left.abort()), left.signal);
+
+    expect(events).toHaveLength(1);
+  });
+});
+

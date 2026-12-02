@@ -145,11 +145,11 @@ describe("describe page", () => {
     const page = await open();
     await run(page, "running");
 
-    await vi.waitFor(() => expect(useSeedsStore().seeds).toEqual(["Pond", "GUM"]));
+    await vi.waitFor(() => expect(useSeedsStore().seeds).toEqual([{ name: "Pond", mbid: null }, { name: "GUM", mbid: null }]));
     expect(page.text()).toContain("Start from these artists");
     expect(page.text()).toContain("Same psych sound, faster.");
     await page.get('button[aria-label="Remove GUM"]').trigger("click");
-    expect(useSeedsStore().seeds).toEqual(["Pond"]);
+    expect(useSeedsStore().seeds).toEqual([{ name: "Pond", mbid: null }]);
     // Reviewing, not searching: adding artists by name is the home page's "By artist"
     expect(page.find('input[role="combobox"]').exists()).toBe(false);
 

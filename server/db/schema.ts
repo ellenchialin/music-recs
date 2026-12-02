@@ -118,20 +118,25 @@ export const mbArtistSimilar = pgTable(
   ],
 );
 
-// One song per artist for v3's records, found by iTunes artist ID (from MusicBrainz's Apple Music
-// link, or an iTunes artist search). Replaces `tracks` once v3 ships. Null song fields mean
-// "checked, nothing found"; refetched after 30 days like the rest
+// One song per artist for v3's records, found in two steps: the iTunes artist ID (from MusicBrainz's
+// Apple Music link, or an iTunes artist search), then that artist's songs. Each step has its own
+// fetched-at, so a failed song lookup keeps the first step's answer. Replaces `tracks` once v3
+// ships. Null song fields with a song_fetched_at mean "checked, nothing found"; both steps are
+// refetched after 30 days like the rest
 export const mbArtistSongs = pgTable("mb_artist_songs", {
   artistMbid: uuid("artist_mbid")
     .primaryKey()
     .references(() => mbArtists.mbid, { onDelete: "cascade" }),
-  // iTunes IDs are close to the int limit
+  // iTunes IDs are close to the int limit. null = iTunes doesn't have this artist
   itunesArtistId: bigint("itunes_artist_id", { mode: "number" }),
+  // When the iTunes artist was found
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
   title: text("title"),
   itunesId: bigint("itunes_id", { mode: "number" }),
   previewUrl: text("preview_url"),
   artworkUrl: text("artwork_url"),
-  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+  // null = the song hasn't been looked up yet (or the lookup failed)
+  songFetchedAt: timestamp("song_fetched_at", { withTimezone: true }),
 });
 
 // Rate-limit counts, one row per key ("api:ip hash") per window. In Postgres because serverless

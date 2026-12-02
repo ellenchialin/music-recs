@@ -14,6 +14,9 @@ export function assertLocalDatabase(url: string) {
   }
 }
 
+// The seed artist the E2E tests start from, with its real MusicBrainz ID
+export const RADIOHEAD = { name: "Radiohead", mbid: "a74b1b7f-71a5-4011-9441-d0b5e4122711" };
+
 // Valid-looking but fake, so a request that slips past the cache can't succeed
 export const FAKE_LASTFM_API_KEY = "0".repeat(32);
 

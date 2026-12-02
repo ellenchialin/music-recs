@@ -124,7 +124,7 @@ export async function getSimilarArtists(
 // (not stored, so the next request asks again) and the fresh counts still count: one artist's
 // failed lookup only costs that artist its popularity score, as in v2
 export async function getListeners(
-  { db, listenbrainz, now }: Pick<Deps, "db" | "listenbrainz" | "now">,
+  { db, listenbrainz, now }: Pick<Deps, "db" | "now"> & { listenbrainz: Pick<ListenbrainzClient, "getPopularity"> },
   mbids: string[],
 ): Promise<Map<string, number | null>> {
   const wanted = validMbids(mbids);

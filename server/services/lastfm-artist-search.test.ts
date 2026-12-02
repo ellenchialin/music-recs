@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LastfmError } from "../lastfm/client";
 import type { ArtistSearchResult } from "../lastfm/schemas";
-import { searchArtistSuggestions } from "./artist-search";
+import { searchArtistSuggestions } from "./lastfm-artist-search";
 
 const artist = (name: string, listeners = 100_000): ArtistSearchResult => ({ name, mbid: null, listeners });
 

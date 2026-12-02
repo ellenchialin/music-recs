@@ -18,6 +18,10 @@ const MINUTE = 60_000;
 const ITUNES_PER_MINUTE = 20;
 const LASTFM_PER_MINUTE = 200;
 const MUSICBRAINZ_PER_MINUTE = 60;
+// A quarter of it per visitor, so one visitor can't spend it all and lock everyone else out of
+// search for the minute (phase 5 review S1, S2). Search answers from a day cache and previews fall
+// back to iTunes' name search, so a normal visit rarely notices
+const MUSICBRAINZ_PER_VISITOR_PER_MINUTE = 15;
 const LISTENBRAINZ_PER_MINUTE = 60;
 // MusicBrainz's 503 means "slow down"; a second later it usually answers
 const MUSICBRAINZ_RETRY_MS = 1000;
@@ -113,6 +117,18 @@ export function budgetedMusicbrainzFetch(deps: FetchDeps): Fetch {
     overBudget: () => new MusicbrainzError("skipped, over the site-wide budget", 429),
     retryOn503Ms: MUSICBRAINZ_RETRY_MS,
   });
+}
+
+// The site-wide budget, behind the visitor's own share of it. visitor: the hashed address bucket
+// the per-route limits use
+export function visitorMusicbrainzFetch(deps: FetchDeps, visitor: string): Fetch {
+  const site = budgetedMusicbrainzFetch(deps);
+  return async (input, init) => {
+    if (!(await takeFromBudget(deps, `musicbrainz:${visitor}`, MUSICBRAINZ_PER_VISITOR_PER_MINUTE))) {
+      throw new MusicbrainzError("skipped, over this visitor's allowance", 429);
+    }
+    return site(input, init);
+  };
 }
 
 export function budgetedListenbrainzFetch(deps: FetchDeps): Fetch {

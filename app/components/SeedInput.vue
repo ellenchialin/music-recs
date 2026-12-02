@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { AnimatePresence, motion } from "motion-v";
+import type { Suggestion } from "~~/shared/utils/suggestion-match";
 import { MAX_SEEDS, type AddResult } from "~/stores/seeds";
 import { listMaxHeight } from "~/utils/fit-list";
 
@@ -8,15 +9,29 @@ const props = defineProps<{ locked?: boolean }>();
 const store = useSeedsStore();
 const query = ref("");
 const { suggestions, searching, noMatches, notice: searchNotice, dismiss, reopen } = useArtistSearch(query);
-// Highlighted suggestion; -1 means Enter adds the typed text
+// Highlighted suggestion; -1 means Enter takes the top one
 const active = ref(-1);
 const message = ref("");
 
-// The list changes as answers arrive; keep the same name highlighted wherever it moved to
+// The list changes as answers arrive; keep the same artist highlighted wherever it moved to
 watch(suggestions, (next, previous) => {
-  const name = previous[active.value]?.name;
-  active.value = name ? next.findIndex((s) => s.name === name) : -1;
+  const mbid = previous[active.value]?.mbid;
+  active.value = mbid ? next.findIndex((s) => s.mbid === mbid) : -1;
 });
+
+// Enter pressed before the search answered: take the top match once it has. Typing on cancels it
+const enterWaiting = ref(false);
+watch(query, () => (enterWaiting.value = false));
+watch(searching, (busy) => {
+  if (busy || !enterWaiting.value) return;
+  enterWaiting.value = false;
+  takeTop();
+});
+
+function takeTop() {
+  const top = suggestions.value[0];
+  if (top) add(top);
+}
 
 const messages: Record<Exclude<AddResult, "added">, string> = {
   duplicate: "Already added",
@@ -24,8 +39,9 @@ const messages: Record<Exclude<AddResult, "added">, string> = {
   empty: "",
 };
 
-function add(name: string) {
-  const result = store.add(name);
+// Seeds are always artists MusicBrainz knows: names are ambiguous (two Steve Lacys)
+function add(suggestion: Suggestion) {
+  const result = store.add({ name: suggestion.name, mbid: suggestion.mbid });
   message.value = result === "added" ? "" : messages[result];
   if (result === "added" || result === "duplicate") {
     query.value = "";
@@ -46,7 +62,10 @@ function onKeydown(event: KeyboardEvent) {
     revealActive();
   } else if (event.key === "Enter") {
     event.preventDefault();
-    add(suggestions.value[active.value]?.name ?? query.value);
+    const picked = suggestions.value[active.value];
+    if (picked) add(picked);
+    else if (searching.value) enterWaiting.value = true;
+    else takeTop();
   } else if (event.key === "Escape") {
     dismiss();
     active.value = -1;
@@ -68,8 +87,8 @@ const hint = computed(
   () =>
     message.value ||
     searchNotice.value ||
-    (noMatches.value ? "No matches. Press Enter to add it anyway." : "") ||
-    (store.isFull ? `You've picked ${MAX_SEEDS} artists` : "Type for suggestions, or press Enter"),
+    (noMatches.value ? "No artist found. Check the spelling." : "") ||
+    (store.isFull ? `You've picked ${MAX_SEEDS} artists` : "Type, then pick an artist or press Enter for the top one"),
 );
 
 // Keep the open list inside what's visible: on phones the keyboard hides the lower half without
@@ -153,15 +172,19 @@ const optionId = (i: number) => `seed-suggestion-${i}`;
         <li
           v-for="(s, i) in suggestions"
           :id="optionId(i)"
-          :key="s.name"
+          :key="s.mbid"
           role="option"
           :aria-selected="i === active"
           class="flex cursor-pointer items-baseline justify-between gap-4 px-4 py-2.5"
           :class="i === active ? 'bg-teal text-ink' : 'hover:bg-ink-soft'"
-          @mousedown.prevent="add(s.name)"
+          @mousedown.prevent="add(s)"
         >
-          <span class="font-medium">{{ s.name }}</span>
-          <span class="text-sm" :class="i === active ? 'text-ink' : 'text-paper-muted'">{{ listeners(s.listeners) }}</span>
+          <!-- The disambiguation line tells same-name artists apart ("US jazz saxophonist") -->
+          <span class="min-w-0">
+            <span class="block font-medium">{{ s.name }}</span>
+            <span v-if="s.disambiguation" class="block text-sm" :class="i === active ? 'text-ink' : 'text-paper-muted'">{{ s.disambiguation }}</span>
+          </span>
+          <span class="shrink-0 text-sm" :class="i === active ? 'text-ink' : 'text-paper-muted'">{{ listeners(s.listeners) }}</span>
         </li>
       </motion.ul>
     </AnimatePresence>

@@ -79,16 +79,21 @@ export const RATE_LIMITS = {
   describe: { limit: 6, windowMs: 60_000 },
 } satisfies Record<string, RateLimitRule>;
 
-// Throws 429 with Retry-After when over the limit. Outside Vercel, SSR's internal requests have no
-// socket address and share the "unknown" bucket; that only matters in local dev
-export async function enforceRateLimit(event: H3Event, name: keyof typeof RATE_LIMITS, cost = 1) {
+// The visitor's hashed address bucket (an IPv4 address or an IPv6 /64), never the address itself
+export function visitorKey(event: H3Event): string {
   const { RATE_LIMIT_SALT, trustProxy } = parseRateLimitEnv();
   const ip = pickClientIp({
     forwardedFor: getRequestHeader(event, "x-forwarded-for"),
     socketAddress: event.node.req.socket?.remoteAddress,
     trustProxy,
   });
-  const key = `${name}:${hashClientIp(clientBucket(ip), RATE_LIMIT_SALT)}`;
+  return hashClientIp(clientBucket(ip), RATE_LIMIT_SALT);
+}
+
+// Throws 429 with Retry-After when over the limit. Outside Vercel, SSR's internal requests have no
+// socket address and share the "unknown" bucket; that only matters in local dev
+export async function enforceRateLimit(event: H3Event, name: keyof typeof RATE_LIMITS, cost = 1) {
+  const key = `${name}:${visitorKey(event)}`;
   const result = await hitRateLimit({ db: getDb(), now: new Date() }, key, RATE_LIMITS[name], cost);
   if (!result.allowed) {
     setResponseHeader(event, "Retry-After", result.retryAfter);

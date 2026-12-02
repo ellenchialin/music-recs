@@ -37,13 +37,24 @@ describe("withoutLastWord", () => {
 });
 
 describe("mergeSuggestions", () => {
-  const s = (name: string, listeners: number | null = null) => ({ name, listeners });
+  // The MBID is the artist; here each name's lowercase stands in for one
+  const s = (name: string, listeners: number | null = null, mbid = name.trim().toLowerCase()) => ({
+    name,
+    mbid,
+    disambiguation: null,
+    listeners,
+  });
 
   it("keeps the first list's order and appends what the second adds", () => {
     expect(mergeSuggestions([s("Radiohead")], [s("Radish", 10), s("radiohead ", 9_000_000)], 8)).toEqual([
       s("Radiohead", 9_000_000),
       s("Radish", 10),
     ]);
+  });
+
+  it("keeps same-name artists apart when their MBIDs differ", () => {
+    const merged = mergeSuggestions([s("Steve Lacy", 1, "singer")], [s("Steve Lacy", 2, "saxophonist")], 8);
+    expect(merged.map((x) => x.mbid)).toEqual(["singer", "saxophonist"]);
   });
 
   it("stops at the limit", () => {

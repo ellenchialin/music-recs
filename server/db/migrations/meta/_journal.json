@@ -71,6 +71,13 @@
       "when": 1796202902456,
       "tag": "0009_mb_artist_songs",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796204176513,
+      "tag": "0010_mb_artist_songs_steps",
+      "breakpoints": true
     }
   ]
 }

@@ -1,10 +1,13 @@
 import { previewPlayedTo, waitForHydration } from "../helpers/browser";
 import { expect, test } from "./fixtures";
+import { RADIOHEAD } from "./outside-world";
+
+const SEEDS = `seed=Radiohead&mbid=${RADIOHEAD.mbid}`;
 
 test("plays a blind round, rates it and reveals which songs were picked", async ({ page }) => {
-  await page.goto("/recommendations?seed=Radiohead");
+  await page.goto(`/recommendations?${SEEDS}`);
   await page.getByRole("link", { name: "Fit your taste? →" }).click();
-  await expect(page).toHaveURL("/taste-check?seed=Radiohead");
+  await expect(page).toHaveURL(`/taste-check?${SEEDS}`);
   await waitForHydration(page);
 
   await page.getByRole("button", { name: "Start" }).click();
@@ -35,12 +38,12 @@ test("plays a blind round, rates it and reveals which songs were picked", async 
 
   // The round just rated is now part of everyone's results
   await page.getByRole("link", { name: "See everyone's results →" }).click();
-  await expect(page).toHaveURL("/stats?seed=Radiohead");
+  await expect(page).toHaveURL(`/stats?${SEEDS}`);
   await expect(page.getByRole("heading", { name: "Does it work?" })).toBeVisible();
   await expect(page.getByTestId("average-bar")).toHaveText(["Picked for you4.0", "Random pick4.0"]);
 
   // And back to the list, without starting over from home
   await page.getByRole("link", { name: "Back", exact: true }).click();
-  await expect(page).toHaveURL("/recommendations?seed=Radiohead");
+  await expect(page).toHaveURL(`/recommendations?${SEEDS}`);
   await expect(page.getByRole("heading", { name: "Recommended for you" })).toBeVisible();
 });

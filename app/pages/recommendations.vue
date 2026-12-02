@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { AnimatePresence, motion } from "motion-v";
 import { DEFAULT_POPULARITY, type Popularity } from "~~/shared/types/popularity";
+import type { ArtistRef } from "~~/shared/types/artist";
 import type { RecommendationsResult, SeedNotFoundData } from "~~/shared/types/recommendations";
-import { normalizeArtistName } from "~~/shared/utils/normalize-artist-name";
+import type { Suggestion } from "~~/shared/utils/suggestion-match";
 import type { CrateCard } from "~/components/RecordCrate.vue";
-import { withPreviews } from "~/utils/card-previews";
+import { cardId, withPreviews } from "~/utils/card-previews";
 import { reasonStateFor, type LevelReasons } from "~/utils/reason-state";
 import { readSse } from "~/utils/sse";
 import { canExplore, excludedFor, type Trail } from "~/utils/explore-trail";
@@ -16,7 +17,9 @@ import {
   tasteCheckLocation,
 } from "~/utils/recommendations-route";
 
-// /recommendations?seed=…&explore=…&popularity=…: the URL decides everything, so Back goes up a level
+// /recommendations?seed=…&mbid=…&explore=…&exploreMbid=…&popularity=…: the URL decides everything,
+// so Back goes up a level. Artists are fetched by MBID; a seed with only a name (an old link, or a
+// By vibe pick) is resolved first by asking the visitor which artist it meant
 
 const route = useRoute();
 const router = useRouter();
@@ -27,25 +30,27 @@ const query = computed(() => parseRecommendationsQuery(route.query));
 const levels = useState<Record<string, RecommendationsResult>>("recommendation-levels", () => ({}));
 // The record being viewed on each level
 const viewing = useState<Record<string, number>>("recommendation-viewing", () => ({}));
-const levelKey = (seeds: string[], path: string[], popularity: Popularity) =>
-  JSON.stringify([seeds.map(normalizeArtistName), path.map(normalizeArtistName), popularity]);
+const levelKey = (seeds: ArtistRef[], path: ArtistRef[], popularity: Popularity) =>
+  JSON.stringify([seeds.map((s) => s.mbid), path.map((a) => a.mbid), popularity]);
 
 const api = useApiFetch();
 
-type Loaded = { trail: Trail; notFound: SeedNotFoundData | null; failed: boolean; rateLimited: boolean };
+// unresolved: a seed with only a name, and the artists it could mean, for the visitor to choose
+type Unresolved = { seed: ArtistRef; matches: Suggestion[] };
+type Loaded = { trail: Trail; notFound: SeedNotFoundData | null; unresolved: Unresolved | null; failed: boolean; rateLimited: boolean };
 
 // The query each level was fetched with; /api/reasons is asked with the same one
 type LevelQuery = { seed: string | string[]; exclude?: string[]; popularity?: Popularity };
 const levelQueries = useState<Record<string, LevelQuery>>("recommendation-queries", () => ({}));
 
 // Level 0 uses the user's seeds; deeper levels use one artist and exclude everything shown above
-async function fetchLevel(seeds: string[], path: string[], above: Trail, popularity: Popularity): Promise<RecommendationsResult> {
+async function fetchLevel(seeds: ArtistRef[], path: ArtistRef[], above: Trail, popularity: Popularity): Promise<RecommendationsResult> {
   const key = levelKey(seeds, path, popularity);
   const cached = levels.value[key];
   if (cached) return cached;
   const artist = path.at(-1);
   const levelQuery: LevelQuery = {
-    ...(artist ? { seed: artist, exclude: excludedFor(above, seeds) } : { seed: seeds }),
+    ...(artist ? { seed: artist.mbid!, exclude: excludedFor(above, seeds) } : { seed: seeds.map((s) => s.mbid!) }),
     ...(popularity === DEFAULT_POPULARITY ? {} : { popularity }),
   };
   const result = await api<RecommendationsResult>("/api/recommendations", { query: levelQuery });
@@ -57,7 +62,13 @@ async function fetchLevel(seeds: string[], path: string[], above: Trail, popular
 // Fetches level by level. Errors become state instead of being thrown
 async function load(q: NonNullable<typeof query.value>): Promise<Loaded> {
   const trail: Trail = [];
+  const none = { notFound: null, unresolved: null, failed: false, rateLimited: false };
   try {
+    const seed = q.seeds.find((s) => !s.mbid);
+    if (seed) {
+      const matches = await api<Suggestion[]>("/api/artists/search", { query: { q: seed.name } });
+      return { ...none, trail, unresolved: { seed, matches } };
+    }
     for (let depth = 0; depth <= q.explore.length; depth++) {
       const path = q.explore.slice(0, depth);
       const result = await fetchLevel(q.seeds, path, trail, q.popularity);
@@ -65,13 +76,11 @@ async function load(q: NonNullable<typeof query.value>): Promise<Loaded> {
       if (depth > 0 && !result.recommendations.length) break;
       trail.push({ artist: path.at(-1) ?? null, result, index: 0 });
     }
-    return { trail, notFound: null, failed: false, rateLimited: false };
+    return { ...none, trail };
   } catch (err) {
     const error = err as { statusCode?: number; data?: { data?: SeedNotFoundData } };
-    if (error.statusCode === 404 && error.data?.data) {
-      return { trail: [], notFound: error.data.data, failed: false, rateLimited: false };
-    }
-    return { trail, notFound: null, failed: true, rateLimited: error.statusCode === 429 };
+    if (error.statusCode === 404 && error.data?.data) return { ...none, trail: [], notFound: error.data.data };
+    return { ...none, trail, failed: true, rateLimited: error.statusCode === 429 };
   }
 }
 
@@ -127,12 +136,12 @@ const exploreMessage = ref("");
 watch(currentKey, () => (exploreMessage.value = ""));
 
 // Fetch the next level first and only change the URL if it has new artists
-async function explore(artist: string) {
+async function explore(card: CrateCard) {
   const q = query.value;
-  if (!q || !canExplore(trail.value) || exploring.value) return;
+  if (!q || !card.mbid || !canExplore(trail.value) || exploring.value) return;
   exploring.value = true;
   exploreMessage.value = "";
-  const path = [...q.explore.slice(0, trail.value.length - 1), artist];
+  const path = [...q.explore.slice(0, trail.value.length - 1), { name: card.artist, mbid: card.mbid }];
   try {
     const result = await fetchLevel(q.seeds, path, trail.value, q.popularity);
     if (!result.recommendations.length) {
@@ -191,7 +200,8 @@ async function loadReasons(key: string, first?: string) {
     });
     await readSse(body, ({ event, data }) => {
       const payload = JSON.parse(data);
-      if (event === "reason") set({ byArtist: { ...reasons.value[key]!.byArtist, [payload.artist]: payload.reason } });
+      // By MBID: two records can share a name
+      if (event === "reason") set({ byArtist: { ...reasons.value[key]!.byArtist, [payload.mbid]: payload.reason } });
       else if (event === "done") set({ status: "done" });
       else if (event === "stopped") set({ status: payload.why });
     });
@@ -209,10 +219,10 @@ const cards = computed<CrateCard[]>(() => {
   const level = reasons.value[currentKey.value];
   return withPreviews(currentLevel.value.result.recommendations, previews.loaded.value).map((card) => ({
     ...card,
-    reasonState: reasonStateFor(level, card.artist),
+    reasonState: reasonStateFor(level, cardId(card)),
   }));
 });
-const currentArtist = () => currentLevel.value?.result.recommendations[viewing.value[currentKey.value] ?? 0]?.artist;
+const currentArtist = () => currentLevel.value?.result.recommendations[viewing.value[currentKey.value] ?? 0]?.mbid;
 onMounted(() => {
   watch(
     () => currentLevel.value?.result,
@@ -227,15 +237,22 @@ onMounted(() => {
   );
 });
 
-function useSuggestion(seed: string, suggestion: string) {
-  const seeds = query.value?.seeds.map((s) => (s === seed ? suggestion : s)) ?? [suggestion];
+// The visitor said which artist a name meant
+function chooseArtist(seed: ArtistRef, picked: Suggestion) {
+  focusNextHeading = true;
+  const choice = { name: picked.name, mbid: picked.mbid };
+  const seeds = query.value?.seeds.map((s) => (s === seed ? choice : s)) ?? [choice];
   void router.replace(recommendationsLocation(seeds, [], query.value?.popularity));
 }
 
-function removeMissing(seed: string) {
+function removeSeed(seed: ArtistRef) {
+  focusNextHeading = true;
   const seeds = query.value?.seeds.filter((s) => s !== seed) ?? [];
   void router.replace(seeds.length ? recommendationsLocation(seeds, [], query.value?.popularity) : homeLocation([]));
 }
+
+// A 404 names the seed by MBID; show the name the visitor knows
+const missingSeed = computed(() => query.value?.seeds.find((s) => s.mbid === data.value?.notFound?.seed) ?? null);
 
 // Home › Tame Impala + Kokoroko › Pond › GUM
 const crumbs = computed(() => {
@@ -244,7 +261,7 @@ const crumbs = computed(() => {
   return [
     { label: seedsLabel(q.seeds), to: recommendationsLocation(q.seeds, [], q.popularity) },
     ...trail.value.slice(1).map((level, i) => ({
-      label: level.artist!,
+      label: level.artist!.name,
       to: recommendationsLocation(q.seeds, q.explore.slice(0, i + 1), q.popularity),
     })),
   ];
@@ -259,7 +276,17 @@ watch(placeKey, async () => {
   heading.value?.focus({ preventScroll: true });
 });
 
-useHead({ title: () => (currentLevel.value?.artist ? `More like ${currentLevel.value.artist} · Music Recs` : "Music Recs") });
+// Choosing or removing an artist on a panel replaces the panel, button and all, and the next view
+// only renders once its data arrives, after placeKey has changed. So wait for a different heading
+// (each panel's h1 shares the ref), or focus falls to the page body (phase 5 review A1)
+let focusNextHeading = false;
+watch(heading, (el, previous) => {
+  if (!focusNextHeading || !el || el === previous) return;
+  focusNextHeading = false;
+  el.focus({ preventScroll: true });
+});
+
+useHead({ title: () => (currentLevel.value?.artist ? `More like ${currentLevel.value.artist.name} · Music Recs` : "Music Recs") });
 useShareMeta(() => ({
   title: query.value ? `Records like ${seedsLabel(query.value.seeds)}` : "Music Recs",
   description: "Ten records to flip through and preview, with a way to dig deeper from any of them.",
@@ -329,25 +356,39 @@ useShareMeta(() => ({
         </div>
       </div>
 
-      <section v-else-if="data?.notFound" class="max-w-2xl border-3 border-ink bg-paper p-6 text-ink" role="alert">
-        <h1 class="font-wide text-2xl font-black">Can&apos;t find "{{ data.notFound.seed }}"</h1>
-        <template v-if="data.notFound.suggestions.length">
-          <p class="mt-2 text-base">Did you mean:</p>
-          <div class="mt-3 flex flex-wrap gap-3">
-            <button
-              v-for="s in data.notFound.suggestions"
-              :key="s"
-              type="button"
-              class="border-3 border-ink bg-teal px-4 py-2 font-bold"
-              @click="useSuggestion(data.notFound.seed, s)"
-            >
-              {{ s }}
-            </button>
-          </div>
+      <!-- A name without an MBID (an old link, or a By vibe pick): which artist did it mean? -->
+      <section v-else-if="data?.unresolved" class="max-w-2xl border-3 border-ink bg-paper p-6 text-ink" role="alert">
+        <template v-if="data.unresolved.matches.length">
+          <h1 ref="heading" tabindex="-1" class="font-wide text-2xl font-black focus:outline-none">Which "{{ data.unresolved.seed.name }}"?</h1>
+          <p class="mt-2 text-base">More than one artist could go by that name. Pick the one you meant.</p>
+          <ul class="mt-4 flex flex-col gap-3">
+            <li v-for="match in data.unresolved.matches" :key="match.mbid">
+              <button
+                type="button"
+                class="w-full border-3 border-ink bg-teal px-4 py-2 text-left"
+                @click="chooseArtist(data.unresolved.seed, match)"
+              >
+                <span class="block font-bold">{{ match.name }}</span>
+                <span v-if="match.disambiguation" class="block text-sm">{{ match.disambiguation }}</span>
+              </button>
+            </li>
+          </ul>
         </template>
-        <p v-else class="mt-2 text-base">Try another spelling, or pick one of the suggestions as you type.</p>
-        <button type="button" class="mt-4 font-bold underline underline-offset-4" @click="removeMissing(data.notFound.seed)">
-          Remove "{{ data.notFound.seed }}"
+        <template v-else>
+          <h1 ref="heading" tabindex="-1" class="font-wide text-2xl font-black focus:outline-none">Can&apos;t find "{{ data.unresolved.seed.name }}"</h1>
+          <p class="mt-2 text-base">Try another spelling, or pick one of the suggestions as you type.</p>
+        </template>
+        <button type="button" class="mt-4 font-bold underline underline-offset-4" @click="removeSeed(data.unresolved.seed)">
+          Remove "{{ data.unresolved.seed.name }}"
+        </button>
+      </section>
+
+      <!-- An MBID MusicBrainz no longer knows (merged or deleted since the link was made) -->
+      <section v-else-if="data?.notFound" class="max-w-2xl border-3 border-ink bg-paper p-6 text-ink" role="alert">
+        <h1 ref="heading" tabindex="-1" class="font-wide text-2xl font-black focus:outline-none">Can&apos;t find "{{ missingSeed?.name ?? "this artist" }}"</h1>
+        <p class="mt-2 text-base">MusicBrainz no longer lists this artist. Search for them again from the start.</p>
+        <button v-if="missingSeed" type="button" class="mt-4 font-bold underline underline-offset-4" @click="removeSeed(missingSeed)">
+          Remove "{{ missingSeed.name }}"
         </button>
       </section>
 
@@ -363,6 +404,21 @@ useShareMeta(() => ({
         <button type="button" class="mt-4 border-3 border-ink bg-teal px-4 py-2 font-bold" @click="refresh()">Try again</button>
       </section>
 
+      <!-- ListenBrainz has no similar artists yet for very new or very local artists -->
+      <section
+        v-else-if="currentLevel && !currentLevel.result.recommendations.length"
+        class="max-w-2xl border-3 border-ink bg-paper p-6 text-ink"
+        role="alert"
+      >
+        <h1 ref="heading" tabindex="-1" class="font-wide text-2xl font-black focus:outline-none">Not enough listening data yet</h1>
+        <p class="mt-2 text-base">
+          There are no similar artists for {{ seedsLabel(query?.seeds ?? []) }} yet. Try adding another artist you love.
+        </p>
+        <NuxtLink :to="homeLocation(query?.seeds ?? [])" class="mt-4 inline-block border-3 border-ink bg-teal px-4 py-2 font-bold">
+          Back to your artists
+        </NuxtLink>
+      </section>
+
       <section v-else-if="currentLevel" :aria-busy="exploring || resorting" class="flex min-h-0 flex-1 flex-col">
         <!-- Centred over the centred records, with the picker under the heading as the list's own
              setting. A long artist name wraps to a second line rather than being cut -->
@@ -372,7 +428,7 @@ useShareMeta(() => ({
             tabindex="-1"
             class="line-clamp-2 max-w-full font-wide text-[clamp(1.5rem,6.5vw,2.5rem)] leading-tight font-black text-balance focus:outline-none short-landscape:text-2xl"
           >
-            {{ currentLevel.artist ? `More like ${currentLevel.artist}` : "Recommended for you" }}
+            {{ currentLevel.artist ? `More like ${currentLevel.artist.name}` : "Recommended for you" }}
           </h1>
           <PopularityPicker :model-value="query.popularity" :busy="resorting" @update:model-value="setPopularity" />
         </div>
@@ -403,8 +459,8 @@ useShareMeta(() => ({
                 :notice="exploreMessage"
                 @update:index="onIndexChange"
                 @explore="explore"
-                @retry="(artist) => previews.retry(artist, currentLevel?.result.recommendations)"
-                @retry-reasons="(artist) => loadReasons(currentKey, artist)"
+                @retry="(card) => previews.retry(card, currentLevel?.result.recommendations)"
+                @retry-reasons="(card) => loadReasons(currentKey, card.mbid ?? undefined)"
               />
             </motion.div>
           </AnimatePresence>

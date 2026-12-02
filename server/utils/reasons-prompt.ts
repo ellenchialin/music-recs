@@ -43,7 +43,7 @@ export function usableReason(reason: string | null): string | null {
   return trimmed && trimmed.length <= MAX_REASON_LENGTH && !trimmed.includes("\n") ? trimmed : null;
 }
 
-// Seeds in any order or spelling share reasons
+// Seeds in any order share reasons (MBIDs since v3, so the case-folding only matters for old keys)
 export function seedKey(seeds: string[]): string {
   return JSON.stringify([...new Set(seeds.map(normalizeArtistName))].sort());
 }

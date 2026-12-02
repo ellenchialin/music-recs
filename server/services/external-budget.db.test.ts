@@ -71,7 +71,7 @@ describe("withItunesBudget", () => {
     const budgeted = withItunesBudget(client, { db, now: () => now, limit: 2 });
 
     await budgeted.searchArtists("Jungle");
-    await budgeted.lookupSongs(825833522);
+    await budgeted.lookupSongs([825833522]);
     await expect(budgeted.searchTracks("a")).rejects.toBeInstanceOf(ItunesError);
     expect(calls).toEqual(["artists", "songs"]);
   });

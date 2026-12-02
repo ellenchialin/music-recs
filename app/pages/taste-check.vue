@@ -57,7 +57,8 @@ async function start() {
       '/api/blind-tests',
       {
         method: 'POST',
-        body: { seeds: query.value.seeds, popularity: query.value.popularity }
+        // The Taste Check still runs on v2 (names) until phase 6
+        body: { seeds: query.value.seeds.map((s) => s.name), popularity: query.value.popularity }
       }
     )
     roundId.value = round.id

@@ -50,9 +50,11 @@ export function createItunesClient({ fetch = globalThis.fetch, country = "TW" }:
       return call("artist search", "search", { term, entity: "musicArtist", limit: String(limit), country: store }, artistSearchResponse);
     },
 
-    // An artist's songs by iTunes artist ID, most popular first
-    async lookupSongs(artistId: number, { limit = 10, country: store = country }: Options = {}): Promise<ItunesSong[]> {
-      return call("song lookup", "lookup", { id: String(artistId), entity: "song", limit: String(limit), country: store }, lookupResponse);
+    // Artists' songs by iTunes artist ID, most popular first, in one request for the whole list
+    // (the limit applies to each artist). The caller tells them apart by artistId
+    async lookupSongs(artistIds: number[], { limit = 10, country: store = country }: Options = {}): Promise<ItunesSong[]> {
+      if (artistIds.length === 0) return [];
+      return call("song lookup", "lookup", { id: artistIds.join(","), entity: "song", limit: String(limit), country: store }, lookupResponse);
     },
   };
 }

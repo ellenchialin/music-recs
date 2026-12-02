@@ -4,6 +4,11 @@ import { nextTick } from "vue";
 import App from "../app.vue";
 import IndexPage from "./index.vue";
 
+// Readable fake MBIDs: id(1) = 00000000-0000-4000-8000-000000000001
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const TAME = { name: "Tame Impala", mbid: id(1) };
+const KOKOROKO = { name: "Kokoroko", mbid: id(2) };
+
 beforeEach(() => {
   localStorage.clear();
   useSeedsStore().seeds = [];
@@ -74,8 +79,8 @@ describe("index page", () => {
     expect(record().exists()).toBe(true);
     expect(tags()).toEqual([]);
 
-    useSeedsStore().add("Tame Impala");
-    useSeedsStore().add("Kokoroko");
+    useSeedsStore().add(TAME);
+    useSeedsStore().add(KOKOROKO);
     await nextTick();
 
     expect(record().exists()).toBe(true);
@@ -86,7 +91,7 @@ describe("index page", () => {
     const page = await open();
     expect(recommendButton(page).attributes("disabled")).toBeDefined();
     expect(page.text()).toContain("Add an artist first");
-    useSeedsStore().add("Tame Impala");
+    useSeedsStore().add(TAME);
     await nextTick();
     expect(recommendButton(page).attributes("disabled")).toBeUndefined();
     expect(page.text()).not.toContain("Add an artist first");
@@ -94,29 +99,29 @@ describe("index page", () => {
 
   it("removes a seed from the list", async () => {
     const store = useSeedsStore();
-    ["Tame Impala", "Kokoroko"].forEach((n) => store.add(n));
+    [TAME, KOKOROKO].forEach((a) => store.add(a));
     const page = await open();
     await page.get('button[aria-label="Remove Tame Impala"]').trigger("click");
-    expect(store.seeds).toEqual(["Kokoroko"]);
+    expect(store.seeds).toEqual([KOKOROKO]);
   });
 
-  it("goes to the recommendations page with the seeds", async () => {
-    ["Tame Impala", "Kokoroko"].forEach((n) => useSeedsStore().add(n));
+  it("goes to the recommendations page with the seeds and their MBIDs", async () => {
+    [TAME, KOKOROKO].forEach((a) => useSeedsStore().add(a));
     const page = await open();
     await recommendButton(page).trigger("click");
     await vi.waitFor(() =>
       expect(useRouter().currentRoute.value).toMatchObject({
         path: "/recommendations",
-        query: { seed: ["Tame Impala", "Kokoroko"] },
+        query: { seed: ["Tame Impala", "Kokoroko"], mbid: [id(1), id(2)] },
       }),
     );
     expect(useState("needle-drop").value).toBe(true);
   });
 
   it("takes the seeds from the URL when coming back from recommendations", async () => {
-    useSeedsStore().add("Radiohead");
-    await open("/?seed=Tame+Impala&seed=Kokoroko");
-    await vi.waitFor(() => expect(useSeedsStore().seeds).toEqual(["Tame Impala", "Kokoroko"]));
+    useSeedsStore().add({ name: "Radiohead", mbid: id(9) });
+    await open(`/?seed=Tame+Impala&seed=Kokoroko&mbid=${id(1)}&mbid=${id(2)}`);
+    await vi.waitFor(() => expect(useSeedsStore().seeds).toEqual([TAME, KOKOROKO]));
     await vi.waitFor(() => expect(useRouter().currentRoute.value.fullPath).toBe("/"));
   });
 

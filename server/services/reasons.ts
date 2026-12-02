@@ -1,12 +1,12 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { getArtist } from "../cache/lastfm";
-import { getCachedArtistTrack } from "../cache/tracks";
+import { getArtistsByMbid } from "../cache/artists";
+import { getCachedArtistSong } from "../cache/artist-songs";
 import { reasonCache } from "../db/schema";
 import { REASONS_PROMPT_VERSION, seedKey, usableReason, type ReasonEntry, type ReasonsInput } from "../utils/reasons-prompt";
 import type { Popularity } from "../../shared/types/popularity";
 import { normalizeArtistName } from "../../shared/utils/normalize-artist-name";
 import { hitRateLimit } from "./rate-limit";
-import { getRecommendations } from "./recommendations";
+import { getRecommendationsV3 } from "./recommendations-v3";
 
 // LLM-written reasons for a recommendations list, streamed: cached reasons go out at once, then
 // each new one as the model finishes it. The list is rebuilt here from the same seeds the page
@@ -19,12 +19,13 @@ export type ReasonsWriter = {
   stream(input: ReasonsInput, options?: { signal?: AbortSignal }): AsyncIterable<ReasonEntry>;
 };
 
+// artist is the name the model wrote about; mbid identifies the record
 export type ReasonsEvent =
-  | { type: "reason"; artist: string; reason: string | null }
+  | { type: "reason"; artist: string; mbid: string; reason: string | null }
   | { type: "done" }
   | { type: "stopped"; why: "off" | "limit" | "failed" | "timeout" };
 
-type Deps = Parameters<typeof getRecommendations>[0] & {
+type Deps = Parameters<typeof getRecommendationsV3>[0] & {
   writer: ReasonsWriter | null;
   dailyLimit?: number;
   timeoutMs?: number;
@@ -38,6 +39,8 @@ const TAGS_PER_SEED = 5;
 // A list's reasons take a few seconds; past this the page shows "Taking too long" with a retry
 const TIMEOUT_MS = 20_000;
 
+// Seeds, exclude and first are MBIDs, as for the list. The cache is keyed by MBIDs too (the seed
+// key, and artist_norm holds the record's MBID), so two artists with one name never share a reason.
 // signal: the visitor went away. Nothing more is sent then, and the model call is cancelled
 export async function streamReasons(
   deps: Deps,
@@ -51,11 +54,11 @@ export async function streamReasons(
   signal?: AbortSignal,
 ): Promise<void> {
   const { db } = deps;
-  const list = await getRecommendations(deps, { seeds, exclude, popularity, previews: "cached" });
-  const records = list.recommendations;
+  const list = await getRecommendationsV3(deps, { seeds, exclude, popularity, previews: "cached" });
+  const records = list.recommendations.map((r) => ({ ...r, mbid: r.mbid! }));
   if (records.length === 0) return emit({ type: "done" });
 
-  const key = seedKey(list.seeds);
+  const key = seedKey(seeds);
   const cachedRows = await db
     .select({ artistNorm: reasonCache.artistNorm, reason: reasonCache.reason })
     .from(reasonCache)
@@ -63,30 +66,31 @@ export async function streamReasons(
       and(
         eq(reasonCache.seedKey, key),
         eq(reasonCache.promptVersion, REASONS_PROMPT_VERSION),
-        inArray(reasonCache.artistNorm, records.map((r) => normalizeArtistName(r.artist))),
+        inArray(reasonCache.artistNorm, records.map((r) => r.mbid)),
       ),
     );
   const cached = new Map(cachedRows.map((row) => [row.artistNorm, row.reason]));
   for (const r of records) {
-    const norm = normalizeArtistName(r.artist);
-    if (cached.has(norm)) emit({ type: "reason", artist: r.artist, reason: cached.get(norm)! });
+    if (cached.has(r.mbid)) emit({ type: "reason", artist: r.artist, mbid: r.mbid, reason: cached.get(r.mbid)! });
   }
 
   // The record on screen first, so its reason arrives first
-  const firstNorm = first ? normalizeArtistName(first) : null;
-  const missing = records
-    .filter((r) => !cached.has(normalizeArtistName(r.artist)))
-    .sort((a, b) => Number(normalizeArtistName(b.artist) === firstNorm) - Number(normalizeArtistName(a.artist) === firstNorm));
+  const missing = records.filter((r) => !cached.has(r.mbid)).sort((a, b) => Number(b.mbid === first) - Number(a.mbid === first));
   if (missing.length === 0) return emit({ type: "done" });
   if (!deps.writer) return emit({ type: "stopped", why: "off" });
   if (!(await takeDailyCall(deps))) return emit({ type: "stopped", why: "limit" });
 
-  const pending = new Map(missing.map((r) => [normalizeArtistName(r.artist), r.artist]));
+  // The model answers by name. Two same-name records in one list would share the first answer;
+  // rare enough not to ask the model to repeat MBIDs back
+  const pending = new Map(missing.map((r) => [normalizeArtistName(r.artist), r]));
   const send = async (norm: string, reason: string | null) => {
-    const artist = pending.get(norm)!;
+    const record = pending.get(norm)!;
     pending.delete(norm);
-    await db.insert(reasonCache).values({ seedKey: key, artistNorm: norm, promptVersion: REASONS_PROMPT_VERSION, reason }).onConflictDoNothing();
-    if (!signal?.aborted) emit({ type: "reason", artist, reason });
+    await db
+      .insert(reasonCache)
+      .values({ seedKey: key, artistNorm: record.mbid, promptVersion: REASONS_PROMPT_VERSION, reason })
+      .onConflictDoNothing();
+    if (!signal?.aborted) emit({ type: "reason", artist: record.artist, mbid: record.mbid, reason });
   };
 
   const call = new AbortController();
@@ -96,7 +100,7 @@ export async function streamReasons(
   signal?.addEventListener("abort", onLeave);
   const timer = setTimeout(() => call.abort("timeout"), deps.timeoutMs ?? TIMEOUT_MS);
   try {
-    const input = await promptInput(deps, list.seeds, missing);
+    const input = await promptInput(deps, seeds, missing);
     // Aborting stops the SDK's reads; racing against the abort also covers a writer that waits
     // without reading (and the tests' fakes)
     const aborted = new Promise<never>((_, reject) => {
@@ -133,17 +137,23 @@ async function takeDailyCall({ db, now, dailyLimit = DAILY_CALLS }: Deps) {
   return result.allowed;
 }
 
-// Both are cached by getRecommendations and the preview lookups, so no API calls here
-async function promptInput(deps: Deps, seeds: string[], records: { artist: string; sources: string[] }[]): Promise<ReasonsInput> {
+// Both are cached by the list and the preview lookups, so no API calls here
+async function promptInput(
+  deps: Deps,
+  seeds: string[],
+  records: { artist: string; mbid: string; sources: string[] }[],
+): Promise<ReasonsInput> {
+  const seedInfo = await getArtistsByMbid(deps, seeds);
   return {
-    seeds: await Promise.all(
-      seeds.map(async (name) => ({ name, tags: (await getArtist(deps, name)).tags.slice(0, TAGS_PER_SEED) })),
-    ),
+    seeds: seeds.flatMap((mbid) => {
+      const artist = seedInfo.get(mbid);
+      return artist ? [{ name: artist.name, tags: artist.tags.slice(0, TAGS_PER_SEED) }] : [];
+    }),
     records: await Promise.all(
       records.map(async (r) => ({
         artist: r.artist,
         sources: r.sources,
-        track: (await getCachedArtistTrack(deps, r.artist))?.title ?? null,
+        track: (await getCachedArtistSong(deps, r.mbid))?.title ?? null,
       })),
     ),
   };

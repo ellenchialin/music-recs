@@ -3,7 +3,7 @@ import { getArtist, getSimilarArtists } from "../cache/lastfm";
 import { getTagChart } from "../cache/tag-charts";
 import type { Db } from "../db/client";
 import { LastfmError, type LastfmClient } from "../lastfm/client";
-import { searchArtistSuggestions } from "./artist-search";
+import { searchArtistSuggestions } from "./lastfm-artist-search";
 
 // Runs one of the taste agent's lookups. Everything goes through the same caches and Last.fm
 // budget as the rest of the site. Each answer has three parts: what the model reads, a short

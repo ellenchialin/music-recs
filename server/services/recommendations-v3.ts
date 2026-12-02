@@ -1,6 +1,8 @@
+import { inArray } from "drizzle-orm";
 import { getArtistsByMbid, getListeners, getSimilarArtists, type MbArtist } from "../cache/artists";
-import { getArtistSong, getCachedArtistSong, type ArtistSong } from "../cache/artist-songs";
+import { getArtistSongs, getCachedArtistSong, type ArtistSong } from "../cache/artist-songs";
 import type { Db } from "../db/client";
+import { mbArtists } from "../db/schema";
 import type { ItunesClient } from "../itunes/client";
 import type { ListenbrainzClient } from "../listenbrainz/client";
 import type { MusicbrainzClient } from "../musicbrainz/client";
@@ -8,6 +10,7 @@ import { mapLimit } from "../utils/map-limit";
 import { POPULARITY_POOL, rerankByPopularity } from "../utils/recommend/popularity";
 import { ALGO_VERSION_V3, RECOMMENDATION_LIMIT, recommend } from "../utils/recommend/recommend";
 import type { SeedSimilarity } from "../utils/recommend/types";
+import { validMbids } from "../../shared/utils/mbid-batches";
 import { normalizeArtistName } from "../../shared/utils/normalize-artist-name";
 import { DEFAULT_POPULARITY, type Popularity } from "../../shared/types/popularity";
 import type { CardPreview, RecommendationCard, RecommendationsResult } from "../../shared/types/recommendations";
@@ -73,13 +76,12 @@ export async function getRecommendationsV3(
           RECOMMENDATION_LIMIT,
         );
 
-  const info = input.previews === "cached" ? new Map<string, MbArtist>() : await tagsOrNone(deps, artists.map((a) => a.mbid!));
+  const previews =
+    input.previews === "cached" ? null : await getPreviewsV3(deps, artists.map((a) => a.mbid!));
   const recommendations = await mapLimit(artists, CONCURRENCY, async (candidate): Promise<RecommendationCard> => {
     const mbid = candidate.mbid!;
     const base = { artist: candidate.name, mbid, score: candidate.score, sources: candidate.sources };
-    if (input.previews !== "cached") {
-      return { ...base, ...(await getPreviewV3(deps, { mbid, name: candidate.name, tags: info.get(mbid)?.tags ?? [] })) };
-    }
+    if (previews) return { ...base, ...previews.get(mbid)! };
     const cached = await getCachedArtistSong(deps, mbid);
     return { ...base, ...(cached ? toCardPreview(cached) : { track: null, preview: { status: "pending" } }) };
   });
@@ -87,20 +89,59 @@ export async function getRecommendationsV3(
   return { algoVersion: ranked.algoVersion, popularity, seeds: seedArtists.map((s) => s.name), recommendations };
 }
 
-// One record's song and preview. Catches its own error so one failed lookup doesn't fail a list
-export async function getPreviewV3(deps: Deps, artist: { mbid: string; name: string; tags: string[] }): Promise<CardPreview> {
-  try {
-    return toCardPreview(await getArtistSong(deps, artist));
-  } catch {
-    // Errors aren't cached, so the next request retries
-    return { track: null, preview: { status: "error" } };
-  }
+// Records' songs and previews, a batch at a time so iTunes gets one lookup per store. Only artists
+// already in mb_artists (they came from a similar list): an MBID we don't know gets "unavailable"
+// without any external call. A record whose lookup failed gets "error" (not cached, so the next
+// request retries) without failing the others
+export async function getPreviewsV3(deps: Deps, mbids: string[]): Promise<Map<string, CardPreview>> {
+  const valid = validMbids(mbids);
+  const known = valid.length
+    ? await deps.db.select({ mbid: mbArtists.mbid, name: mbArtists.name }).from(mbArtists).where(inArray(mbArtists.mbid, valid))
+    : [];
+  const info = await tagsOrNone(deps, known.map((a) => a.mbid));
+  const songs = await getArtistSongs(
+    deps,
+    known.map((a) => ({ ...a, tags: info.get(a.mbid)?.tags ?? [] })),
+  ).catch(() => new Map<string, ArtistSong>());
+  const isKnown = new Set(known.map((a) => a.mbid));
+  return new Map(
+    mbids.map((mbid): [string, CardPreview] => {
+      if (!isKnown.has(mbid)) return [mbid, { track: null, preview: { status: "unavailable" } }];
+      const song = songs.get(mbid);
+      return [mbid, song ? toCardPreview(song) : { track: null, preview: { status: "error" } }];
+    }),
+  );
 }
 
-function toCardPreview(song: ArtistSong | null): CardPreview {
+export type PreviewEventV3 = ({ type: "preview"; mbid: string } & CardPreview) | { type: "done" };
+
+// The records nearest the one on screen, looked up before the rest of the page
+const FIRST_BATCH = 3;
+
+// A page's pending previews in one request (see streamPreviews in recommendations.ts for why one).
+// mbids: nearest record first. Two batches: the first few arrive without waiting on the whole page,
+// and the page still costs at most two iTunes lookups per store. signal: the visitor left
+export async function streamPreviewsV3(
+  deps: Deps,
+  mbids: string[],
+  emit: (event: PreviewEventV3) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  for (const batch of [mbids.slice(0, FIRST_BATCH), mbids.slice(FIRST_BATCH)]) {
+    if (batch.length === 0 || signal?.aborted) continue;
+    const previews = await getPreviewsV3(deps, batch);
+    for (const mbid of batch) {
+      if (signal?.aborted) return;
+      emit({ type: "preview", mbid, ...previews.get(mbid)! });
+    }
+  }
+  if (!signal?.aborted) emit({ type: "done" });
+}
+
+function toCardPreview(song: ArtistSong): CardPreview {
   return {
-    track: song?.title ? { title: song.title, artworkUrl: song.artworkUrl } : null,
-    preview: song?.previewUrl ? { status: "available", url: song.previewUrl } : { status: "unavailable" },
+    track: song.title ? { title: song.title, artworkUrl: song.artworkUrl } : null,
+    preview: song.previewUrl ? { status: "available", url: song.previewUrl } : { status: "unavailable" },
   };
 }
 

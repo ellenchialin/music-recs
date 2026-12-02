@@ -99,7 +99,7 @@ describe("RecordCrate", () => {
     await button(wrapper, "Next record").trigger("click");
     expect(info(wrapper).text()).toContain("Preview failed to load");
     await info(wrapper).findAll("button").find((b) => b.text() === "Retry")!.trigger("click");
-    expect(wrapper.emitted("retry")).toEqual([["Ezra Collective"]]);
+    expect(wrapper.emitted("retry")).toEqual([[expect.objectContaining({ artist: "Ezra Collective" })]]);
   });
 
   it("shows where a record came from when it has no reason", async () => {
@@ -130,7 +130,7 @@ describe("RecordCrate", () => {
     expect(line.text()).toContain("Couldn't find the words");
     expect(line.get("button").text()).toBe("Retry");
     await line.get("button").trigger("click");
-    expect(failed.emitted("retry-reasons")).toEqual([["Khruangbin"]]);
+    expect(failed.emitted("retry-reasons")).toEqual([[expect.objectContaining({ artist: "Khruangbin" })]]);
 
     const slow = await mountSuspended(RecordCrate, {
       props: { cards: [{ ...cards[0]!, reasonState: { kind: "failed" as const, why: "timeout" as const } }] },
@@ -194,7 +194,7 @@ describe("RecordCrate", () => {
     const wrapper = await mountCrate();
     await button(wrapper, "Next record").trigger("click");
     await button(wrapper, "Explore artists like Pond").trigger("click");
-    expect(wrapper.emitted("explore")).toEqual([["Pond"]]);
+    expect(wrapper.emitted("explore")).toEqual([[expect.objectContaining({ artist: "Pond" })]]);
   });
 
   it("hides Explore when it cannot go any deeper", async () => {
