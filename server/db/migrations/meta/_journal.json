@@ -64,6 +64,13 @@
       "when": 1796201543884,
       "tag": "0008_mb_artists",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796202902456,
+      "tag": "0009_mb_artist_songs",
+      "breakpoints": true
     }
   ]
 }

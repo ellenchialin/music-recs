@@ -55,7 +55,7 @@ export async function getRecommendations(
     return { seed: artist.name, seedMbid: artist.mbid, weight: 1, similar };
   });
 
-  const exclude = (input.exclude ?? []).map((name) => ({ nameNorm: normalizeArtistName(name), mbid: null }));
+  const exclude = (input.exclude ?? []).map((name) => ({ key: normalizeArtistName(name), mbid: null }));
   const popularity = input.popularity ?? DEFAULT_POPULARITY;
   const ranked = recommend({ seeds, exclude, limit: popularity === "balanced" ? RECOMMENDATION_LIMIT : POPULARITY_POOL });
   // Off the middle: re-order the most similar artists by listener count, then keep the usual ten.

@@ -60,6 +60,22 @@ describe("withItunesBudget", () => {
     expect(calls).toEqual(["c"]);
   });
 
+  it("charges every iTunes method to the same budget", async () => {
+    const now = at("12:00:10");
+    const calls: string[] = [];
+    const client = {
+      searchTracks: async () => (calls.push("tracks"), []),
+      searchArtists: async () => (calls.push("artists"), []),
+      lookupSongs: async () => (calls.push("songs"), []),
+    } as unknown as ItunesClient;
+    const budgeted = withItunesBudget(client, { db, now: () => now, limit: 2 });
+
+    await budgeted.searchArtists("Jungle");
+    await budgeted.lookupSongs(825833522);
+    await expect(budgeted.searchTracks("a")).rejects.toBeInstanceOf(ItunesError);
+    expect(calls).toEqual(["artists", "songs"]);
+  });
+
   it("does not pause for other errors", async () => {
     const now = at("12:00:10");
     const broken = fakeItunes(new ItunesError("search: HTTP 500", 500));

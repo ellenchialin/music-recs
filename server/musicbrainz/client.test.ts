@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { USER_AGENT } from "../../shared/user-agent";
 import byMbid from "./fixtures/artists-by-mbid.json";
 import byTag from "./fixtures/artists-by-tag.json";
+import linksJungle from "./fixtures/links-jungle.json";
+import linksMosesBoyd from "./fixtures/links-moses-boyd.json";
 import jungle from "./fixtures/search-jungle.json";
 import noResults from "./fixtures/search-no-results.json";
 import { MusicbrainzError, createMusicbrainzClient } from "./client";
@@ -103,6 +105,37 @@ describe("searchByTag", () => {
 
     expect(query(requests[0]!)).toBe('tag:"spiritual jazz"');
     expect(artists.map((a) => a.name)).toContain("John Coltrane");
+  });
+});
+
+describe("getAppleMusicArtistId", () => {
+  it("reads the iTunes artist ID from the artist's Apple Music link", async () => {
+    const { fetch, requests } = fakeFetch(200, linksJungle.body);
+
+    expect(await createMusicbrainzClient({ fetch }).getAppleMusicArtistId(JUNGLE)).toBe(825833522);
+    const url = new URL(requests[0]!.url);
+    expect(url.pathname).toBe(`/ws/2/artist/${JUNGLE}`);
+    expect(url.searchParams.get("inc")).toBe("url-rels");
+  });
+
+  it("gives null for an artist without an Apple Music link", async () => {
+    const { fetch } = fakeFetch(200, linksMosesBoyd.body);
+
+    expect(await createMusicbrainzClient({ fetch }).getAppleMusicArtistId("90c07789-6d90-4b86-9780-0a954cc4469c")).toBeNull();
+  });
+
+  it("gives null for an MBID MusicBrainz doesn't know", async () => {
+    const { fetch } = fakeFetch(404, { error: "Not Found" });
+
+    expect(await createMusicbrainzClient({ fetch }).getAppleMusicArtistId(JUNGLE)).toBeNull();
+  });
+
+  // The MBID goes into the URL path
+  it("sends nothing for a value that isn't an MBID", async () => {
+    const { fetch, requests } = fakeFetch(200, linksJungle.body);
+
+    expect(await createMusicbrainzClient({ fetch }).getAppleMusicArtistId("../../artist?query=x")).toBeNull();
+    expect(requests).toHaveLength(0);
   });
 });
 

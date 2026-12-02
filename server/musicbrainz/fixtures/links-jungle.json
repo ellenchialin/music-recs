@@ -1,0 +1,927 @@
+{
+  "status": 200,
+  "body": {
+    "area": {
+      "type-id": null,
+      "name": "United Kingdom",
+      "disambiguation": "",
+      "type": null,
+      "id": "8a754a16-0027-3a29-b6d7-2b40ea0481ed",
+      "iso-3166-1-codes": [
+        "GB"
+      ],
+      "sort-name": "United Kingdom"
+    },
+    "sort-name": "Jungle",
+    "gender-id": null,
+    "type": "Group",
+    "country": "GB",
+    "isnis": [
+      "0000000469139772"
+    ],
+    "end-area": null,
+    "name": "Jungle",
+    "gender": null,
+    "id": "6bbb3983-ce8a-4971-96e0-7cae73268fc4",
+    "life-span": {
+      "end": null,
+      "begin": "2013",
+      "ended": false
+    },
+    "relations": [
+      {
+        "source-credit": "",
+        "attribute-values": {},
+        "type-id": "6b3e3c85-0002-4f34-aca6-80ace0d7e846",
+        "target-type": "url",
+        "direction": "forward",
+        "end": null,
+        "url": {
+          "resource": "https://www.allmusic.com/artist/mn0003229446",
+          "id": "e02637ec-7baa-4b13-97ca-474a6a0147cc"
+        },
+        "target-credit": "",
+        "begin": null,
+        "attributes": [],
+        "ended": false,
+        "attribute-ids": {},
+        "type": "allmusic"
+      },
+      {
+        "direction": "forward",
+        "target-type": "url",
+        "end": null,
+        "attribute-values": {},
+        "source-credit": "",
+        "type-id": "c550166e-0548-4a18-b1d4-e2ae423a3e88",
+        "attribute-ids": {},
+        "ended": false,
+        "type": "bandcamp",
+        "begin": null,
+        "target-credit": "",
+        "url": {
+          "id": "423bebb5-d52e-408a-bff0-3b3e1a021e42",
+          "resource": "https://jungle.bandcamp.com/"
+        },
+        "attributes": []
+      },
+      {
+        "attribute-values": {},
+        "source-credit": "",
+        "type-id": "ea45ed3d-2d5e-456e-8c32-94b6f51426e2",
+        "direction": "forward",
+        "target-type": "url",
+        "end": null,
+        "begin": null,
+        "target-credit": "",
+        "url": {
+          "id": "49c3ba54-66e2-48af-aa1a-3f26671ccf26",
+          "resource": "https://www.bandsintown.com/a/257394"
+        },
+        "attributes": [],
+        "attribute-ids": {},
+        "ended": false,
+        "type": "bandsintown"
+      },
+      {
+        "type-id": "d028a975-000c-4525-9333-d3c8425e4b54",
+        "attribute-values": {},
+        "source-credit": "",
+        "end": "2020-11-19",
+        "target-type": "url",
+        "direction": "forward",
+        "attributes": [],
+        "target-credit": "",
+        "url": {
+          "resource": "https://www.bbc.co.uk/music/artists/6bbb3983-ce8a-4971-96e0-7cae73268fc4",
+          "id": "945273a6-4eb1-47b2-8340-6607f3206aee"
+        },
+        "begin": null,
+        "type": "BBC Music page",
+        "ended": true,
+        "attribute-ids": {}
+      },
+      {
+        "ended": false,
+        "attribute-ids": {},
+        "type": "discogs",
+        "target-credit": "",
+        "url": {
+          "id": "bf19a58a-326f-4754-92d9-f90f3aaeabbd",
+          "resource": "https://www.discogs.com/artist/3388626"
+        },
+        "begin": null,
+        "attributes": [],
+        "target-type": "url",
+        "direction": "forward",
+        "end": null,
+        "attribute-values": {},
+        "source-credit": "",
+        "type-id": "04a5b104-a4c2-4bac-99a1-7b837c37d9e4"
+      },
+      {
+        "source-credit": "",
+        "attribute-values": {},
+        "type-id": "769085a1-c2f7-4c24-a532-2375a77693bd",
+        "direction": "forward",
+        "target-type": "url",
+        "end": null,
+        "begin": null,
+        "target-credit": "",
+        "url": {
+          "id": "f40af489-dcdb-4ce8-85bd-28320c98fe39",
+          "resource": "https://open.spotify.com/artist/59oA5WbbQvomJz2BuRG071"
+        },
+        "attributes": [],
+        "attribute-ids": {},
+        "ended": false,
+        "type": "free streaming"
+      },
+      {
+        "url": {
+          "resource": "https://www.deezer.com/artist/436163",
+          "id": "cffa0822-d134-41b3-894a-0ed878c68cb6"
+        },
+        "target-credit": "",
+        "begin": null,
+        "attributes": [],
+        "ended": false,
+        "attribute-ids": {},
+        "type": "free streaming",
+        "source-credit": "",
+        "attribute-values": {},
+        "type-id": "769085a1-c2f7-4c24-a532-2375a77693bd",
+        "target-type": "url",
+        "direction": "forward",
+        "end": null
+      },
+      {
+        "attribute-values": {},
+        "source-credit": "",
+        "type-id": "94c8b0cc-4477-4106-932c-da60e63de61c",
+        "direction": "forward",
+        "target-type": "url",
+        "end": null,
+        "begin": null,
+        "target-credit": "",
+        "url": {
+          "resource": "https://www.imdb.com/name/nm6574003/",
+          "id": "addd828d-e61c-4ae3-9270-95b1b2a427bc"
+        },
+        "attributes": [],
+        "attribute-ids": {},
+        "ended": false,
+        "type": "IMDb"
+      },
+      {
+        "end": null,
+        "target-type": "url",
+        "direction": "forward",
+        "type-id": "08db8098-c0df-4b78-82c3-c8697b4bba7f",
+        "source-credit": "",
+        "attribute-values": {},
+        "type": "last.fm",
+        "ended": false,
+        "attribute-ids": {},
+        "attributes": [],
+        "target-credit": "",
+        "url": {
+          "resource": "https://www.last.fm/music/Jungle",
+          "id": "dfd29cfa-a85d-4f91-a590-6d7200955aee"
+        },
+        "begin": null
+      },
+      {
+        "type-id": "e4d73442-3762-45a8-905c-401da65544ed",
+        "source-credit": "",
+        "attribute-values": {},
+        "end": null,
+        "target-type": "url",
+        "direction": "forward",
+        "attributes": [],
+        "url": {
+          "resource": "http://muzikum.eu/en/122-15314/jungle/lyrics.html",
+          "id": "cc9ecbc8-f4f8-4bda-b7ce-8d6d4cc13788"
+        },
+        "target-credit": "",
+        "begin": null,
+        "type": "lyrics",
+        "ended": false,
+        "attribute-ids": {}
+      },
+      {
+        "end": null,
+        "direction": "forward",
+        "target-type": "url",
+        "type-id": "e4d73442-3762-45a8-905c-401da65544ed",
+        "attribute-values": {},
+        "source-credit": "",
+        "type": "lyrics",
+        "attribute-ids": {},
+        "ended": false,
+        "attributes": [],
+        "begin": null,
+        "target-credit": "",
+        "url": {
+          "resource": "https://genius.com/artists/Jungle",
+          "id": "a58ccd6e-1f3f-46e9-b8fb-7567080645ef"
+        }
+      },
+      {
+        "end": null,
+        "direction": "forward",
+        "target-type": "url",
+        "type-id": "e4d73442-3762-45a8-905c-401da65544ed",
+        "source-credit": "",
+        "attribute-values": {},
+        "type": "lyrics",
+        "attribute-ids": {},
+        "ended": false,
+        "attributes": [],
+        "begin": null,
+        "url": {
+          "resource": "https://www.musixmatch.com/artist/Jungle",
+          "id": "19af2b89-4d2a-40bd-8c17-958351c019b7"
+        },
+        "target-credit": ""
+      },
+      {
+        "type-id": "fe33d22f-c3b0-4d68-bd53-a856badf2b15",
+        "attribute-values": {},
+        "source-credit": "",
+        "end": null,
+        "direction": "forward",
+        "target-type": "url",
+        "attributes": [],
+        "begin": null,
+        "url": {
+          "id": "a2f0dbc9-d0f0-4872-8210-9d8cffd78eb8",
+          "resource": "http://junglejunglejungle.com/"
+        },
+        "target-credit": "",
+        "type": "official homepage",
+        "attribute-ids": {},
+        "ended": false
+      },
+      {
+        "type": "other databases",
+        "ended": false,
+        "attribute-ids": {},
+        "attributes": [],
+        "target-credit": "",
+        "url": {
+          "id": "df69f480-3473-4592-b325-ffd27fab1508",
+          "resource": "https://imvdb.com/n/jungle"
+        },
+        "begin": null,
+        "end": null,
+        "target-type": "url",
+        "direction": "forward",
+        "type-id": "d94fb61c-fa20-4e3c-a19a-71a949fb2c55",
+        "attribute-values": {},
+        "source-credit": ""
+      },
+      {
+        "direction": "forward",
+        "target-type": "url",
+        "end": null,
+        "attribute-values": {},
+        "source-credit": "",
+        "type-id": "d94fb61c-fa20-4e3c-a19a-71a949fb2c55",
+        "attribute-ids": {},
+        "ended": false,
+        "type": "other databases",
+        "begin": null,
+        "url": {
+          "resource": "https://ra.co/dj/jungle-uk",
+          "id": "ecb71e27-0c5b-4244-934b-cde16c928f6c"
+        },
+        "target-credit": "",
+        "attributes": []
+      },
+      {
+        "direction": "forward",
+        "target-type": "url",
+        "end": null,
+        "attribute-values": {},
+        "source-credit": "",
+        "type-id": "d94fb61c-fa20-4e3c-a19a-71a949fb2c55",
+        "attribute-ids": {},
+        "ended": false,
+        "type": "other databases",
+        "begin": null,
+        "url": {
+          "resource": "https://rateyourmusic.com/artist/jungle-1",
+          "id": "f190fb4b-1f73-4a39-b84f-79b39b530c4d"
+        },
+        "target-credit": "",
+        "attributes": []
+      },
+      {
+        "begin": null,
+        "url": {
+          "resource": "https://www.musik-sammler.de/artist/jungle-2/",
+          "id": "b4bbe5de-1329-455e-8618-c1d717ad1da9"
+        },
+        "target-credit": "",
+        "attributes": [],
+        "attribute-ids": {},
+        "ended": false,
+        "type": "other databases",
+        "source-credit": "",
+        "attribute-values": {},
+        "type-id": "d94fb61c-fa20-4e3c-a19a-71a949fb2c55",
+        "direction": "forward",
+        "target-type": "url",
+        "end": null
+      },
+      {
+        "end": null,
+        "target-type": "url",
+        "direction": "forward",
+        "type-id": "d94fb61c-fa20-4e3c-a19a-71a949fb2c55",
+        "source-credit": "",
+        "attribute-values": {},
+        "type": "other databases",
+        "ended": false,
+        "attribute-ids": {},
+        "attributes": [],
+        "target-credit": "",
+        "url": {
+          "resource": "https://www.whosampled.com/Jungle/",
+          "id": "cd3c1621-99db-4c58-8652-4a60c3688eef"
+        },
+        "begin": null
+      },
+      {
+        "direction": "forward",
+        "target-type": "url",
+        "end": "2020-10-12",
+        "source-credit": "",
+        "attribute-values": {},
+        "type-id": "f8319a2f-f824-4617-81c8-be6560b3b203",
+        "attribute-ids": {},
+        "ended": true,
+        "type": "purchase for download",
+        "begin": null,
+        "target-credit": "",
+        "url": {
+          "id": "34527e63-c850-4bb5-9347-69bec9e97b7d",
+          "resource": "https://play.google.com/store/music/artist?id=Ama5uydjxfuya33w3kg5qeiwmha"
+        },
+        "attributes": []
+      },
+      {
+        "attributes": [],
+        "begin": null,
+        "url": {
+          "id": "42c35679-1b98-42b9-ad1d-e3792745b9c1",
+          "resource": "https://bleep.com/artist/35692"
+        },
+        "target-credit": "",
+        "type": "purchase for download",
+        "attribute-ids": {},
+        "ended": false,
+        "type-id": "f8319a2f-f824-4617-81c8-be6560b3b203",
+        "attribute-values": {},
+        "source-credit": "",
+        "end": null,
+        "direction": "forward",
+        "target-type": "url"
+      },
+      {
+        "type-id": "f8319a2f-f824-4617-81c8-be6560b3b203",
+        "attribute-values": {},
+        "source-credit": "",
+        "end": null,
+        "direction": "forward",
+        "target-type": "url",
+        "attributes": [],
+        "begin": null,
+        "target-credit": "",
+        "url": {
+          "resource": "https://boomkat.com/artists/jungle",
+          "id": "cc9d7c28-7c2a-4ab1-879f-ed123cfbbf88"
+        },
+        "type": "purchase for download",
+        "attribute-ids": {},
+        "ended": false
+      },
+      {
+        "end": null,
+        "target-type": "url",
+        "direction": "forward",
+        "type-id": "f8319a2f-f824-4617-81c8-be6560b3b203",
+        "attribute-values": {},
+        "source-credit": "",
+        "type": "purchase for download",
+        "ended": false,
+        "attribute-ids": {},
+        "attributes": [],
+        "target-credit": "",
+        "url": {
+          "id": "fb404865-b7ec-405f-b9d0-2f64f84a136d",
+          "resource": "https://itunes.apple.com/gb/artist/id825833522"
+        },
+        "begin": null
+      },
+      {
+        "target-type": "url",
+        "direction": "forward",
+        "end": null,
+        "source-credit": "",
+        "attribute-values": {},
+        "type-id": "f8319a2f-f824-4617-81c8-be6560b3b203",
+        "ended": false,
+        "attribute-ids": {},
+        "type": "purchase for download",
+        "url": {
+          "id": "ca49fb9d-2b9c-4de1-8cd3-dc25500bdb78",
+          "resource": "https://music.apple.com/gb/artist/825833522"
+        },
+        "target-credit": "",
+        "begin": null,
+        "attributes": []
+      },
+      {
+        "url": {
+          "id": "208e19b0-8423-46cd-9f1f-82ad2fbfa7ee",
+          "resource": "https://open.qobuz.com/artist/735419"
+        },
+        "target-credit": "",
+        "begin": null,
+        "attributes": [],
+        "ended": false,
+        "attribute-ids": {},
+        "type": "purchase for download",
+        "attribute-values": {},
+        "source-credit": "",
+        "type-id": "f8319a2f-f824-4617-81c8-be6560b3b203",
+        "target-type": "url",
+        "direction": "forward",
+        "end": null
+      },
+      {
+        "ended": false,
+        "attribute-ids": {},
+        "type": "purchase for download",
+        "url": {
+          "resource": "https://uk.7digital.com/artist/jungle",
+          "id": "dca938d5-0b15-4ad9-a8b3-c45e85cdb25d"
+        },
+        "target-credit": "",
+        "begin": null,
+        "attributes": [],
+        "target-type": "url",
+        "direction": "forward",
+        "end": null,
+        "source-credit": "",
+        "attribute-values": {},
+        "type-id": "f8319a2f-f824-4617-81c8-be6560b3b203"
+      },
+      {
+        "target-type": "url",
+        "direction": "forward",
+        "end": null,
+        "source-credit": "",
+        "attribute-values": {},
+        "type-id": "f8319a2f-f824-4617-81c8-be6560b3b203",
+        "ended": false,
+        "attribute-ids": {},
+        "type": "purchase for download",
+        "target-credit": "",
+        "url": {
+          "resource": "https://www.beatport.com/artist/jungle/49519",
+          "id": "82570792-3fff-4e00-996c-eab0b06dc364"
+        },
+        "begin": null,
+        "attributes": []
+      },
+      {
+        "attributes": [],
+        "url": {
+          "resource": "https://www.junodownload.com/artists/Jungle/releases/",
+          "id": "354a0035-ea00-4584-98a5-0bf8a619e328"
+        },
+        "target-credit": "",
+        "begin": null,
+        "type": "purchase for download",
+        "ended": false,
+        "attribute-ids": {},
+        "type-id": "f8319a2f-f824-4617-81c8-be6560b3b203",
+        "source-credit": "",
+        "attribute-values": {},
+        "end": null,
+        "target-type": "url",
+        "direction": "forward"
+      },
+      {
+        "source-credit": "",
+        "attribute-values": {},
+        "type-id": "f8319a2f-f824-4617-81c8-be6560b3b203",
+        "target-type": "url",
+        "direction": "forward",
+        "end": null,
+        "url": {
+          "resource": "https://www.qobuz.com/gb-en/interpreter/jungle/735419",
+          "id": "3e01fcb8-a229-4b9d-a36c-5464daad3cfe"
+        },
+        "target-credit": "",
+        "begin": null,
+        "attributes": [],
+        "ended": false,
+        "attribute-ids": {},
+        "type": "purchase for download"
+      },
+      {
+        "end": null,
+        "target-type": "url",
+        "direction": "forward",
+        "type-id": "611b1862-67af-4253-a64f-34adba305d1d",
+        "source-credit": "",
+        "attribute-values": {},
+        "type": "purchase for mail-order",
+        "ended": false,
+        "attribute-ids": {},
+        "attributes": [],
+        "target-credit": "",
+        "url": {
+          "resource": "https://bleep.com/artist/35692",
+          "id": "42c35679-1b98-42b9-ad1d-e3792745b9c1"
+        },
+        "begin": null
+      },
+      {
+        "attributes": [],
+        "begin": null,
+        "target-credit": "",
+        "url": {
+          "resource": "https://boomkat.com/artists/jungle",
+          "id": "cc9d7c28-7c2a-4ab1-879f-ed123cfbbf88"
+        },
+        "type": "purchase for mail-order",
+        "attribute-ids": {},
+        "ended": false,
+        "type-id": "611b1862-67af-4253-a64f-34adba305d1d",
+        "attribute-values": {},
+        "source-credit": "",
+        "end": null,
+        "direction": "forward",
+        "target-type": "url"
+      },
+      {
+        "attribute-ids": {},
+        "ended": false,
+        "type": "secondhandsongs",
+        "begin": null,
+        "url": {
+          "resource": "https://secondhandsongs.com/artist/118758",
+          "id": "11df33e7-66ee-4dc6-be16-db0985300723"
+        },
+        "target-credit": "",
+        "attributes": [],
+        "direction": "forward",
+        "target-type": "url",
+        "end": null,
+        "attribute-values": {},
+        "source-credit": "",
+        "type-id": "79c5b84d-a206-4f4c-9832-78c028c312c3"
+      },
+      {
+        "end": null,
+        "target-type": "url",
+        "direction": "forward",
+        "type-id": "bf5d0d5e-27a1-4e94-9df7-3cdc67b3b207",
+        "attribute-values": {},
+        "source-credit": "",
+        "type": "setlistfm",
+        "ended": false,
+        "attribute-ids": {},
+        "attributes": [],
+        "url": {
+          "resource": "https://www.setlist.fm/setlists/jungle-6bdad6ae.html",
+          "id": "58951728-6b08-4255-8a17-7f7405af3ce3"
+        },
+        "target-credit": "",
+        "begin": null
+      },
+      {
+        "source-credit": "",
+        "attribute-values": {},
+        "type-id": "99429741-f3f6-484b-84f8-23af51991770",
+        "direction": "forward",
+        "target-type": "url",
+        "end": null,
+        "begin": null,
+        "url": {
+          "id": "63014c2f-3d40-426b-bdf2-3a5767fcc6ca",
+          "resource": "https://twitter.com/jungle4eva"
+        },
+        "target-credit": "",
+        "attributes": [],
+        "attribute-ids": {},
+        "ended": false,
+        "type": "social network"
+      },
+      {
+        "end": null,
+        "direction": "forward",
+        "target-type": "url",
+        "type-id": "99429741-f3f6-484b-84f8-23af51991770",
+        "source-credit": "",
+        "attribute-values": {},
+        "type": "social network",
+        "attribute-ids": {},
+        "ended": false,
+        "attributes": [],
+        "begin": null,
+        "url": {
+          "resource": "https://www.facebook.com/jungle4eva",
+          "id": "6255b201-f5e2-41ed-8df4-fbef8ddcb387"
+        },
+        "target-credit": ""
+      },
+      {
+        "url": {
+          "resource": "https://www.instagram.com/jungle4eva/",
+          "id": "11923f4d-ed25-485a-a1df-be21dbfa0111"
+        },
+        "target-credit": "",
+        "begin": null,
+        "attributes": [],
+        "ended": false,
+        "attribute-ids": {},
+        "type": "social network",
+        "source-credit": "",
+        "attribute-values": {},
+        "type-id": "99429741-f3f6-484b-84f8-23af51991770",
+        "target-type": "url",
+        "direction": "forward",
+        "end": null
+      },
+      {
+        "type-id": "99429741-f3f6-484b-84f8-23af51991770",
+        "source-credit": "",
+        "attribute-values": {},
+        "end": null,
+        "direction": "forward",
+        "target-type": "url",
+        "attributes": [],
+        "begin": null,
+        "target-credit": "",
+        "url": {
+          "resource": "https://www.threads.com/@jungle4eva",
+          "id": "03b8f9c0-4b5d-4fd7-bcf2-7162a1592ecb"
+        },
+        "type": "social network",
+        "attribute-ids": {},
+        "ended": false
+      },
+      {
+        "attributes": [],
+        "begin": null,
+        "url": {
+          "resource": "https://www.tiktok.com/@jungle4eva",
+          "id": "9885a118-d85a-4ffc-a45e-9b65081d1655"
+        },
+        "target-credit": "",
+        "type": "social network",
+        "attribute-ids": {},
+        "ended": false,
+        "type-id": "99429741-f3f6-484b-84f8-23af51991770",
+        "attribute-values": {},
+        "source-credit": "",
+        "end": null,
+        "direction": "forward",
+        "target-type": "url"
+      },
+      {
+        "url": {
+          "resource": "https://www.songkick.com/artists/506651",
+          "id": "e8171a0b-a3b8-44f7-beb9-94bb97eafd3f"
+        },
+        "target-credit": "",
+        "begin": null,
+        "attributes": [],
+        "ended": false,
+        "attribute-ids": {},
+        "type": "songkick",
+        "attribute-values": {},
+        "source-credit": "",
+        "type-id": "aac9c4bc-a5b9-30b8-9839-e3ac314c6e58",
+        "target-type": "url",
+        "direction": "forward",
+        "end": null
+      },
+      {
+        "attributes": [],
+        "url": {
+          "id": "80c9d26c-bb1f-4602-97a9-0755ca92098d",
+          "resource": "https://soundcloud.com/jungle-8"
+        },
+        "target-credit": "",
+        "begin": null,
+        "type": "soundcloud",
+        "ended": false,
+        "attribute-ids": {},
+        "type-id": "89e4a949-0976-440d-bda1-5f772c1e5710",
+        "source-credit": "",
+        "attribute-values": {},
+        "end": null,
+        "target-type": "url",
+        "direction": "forward"
+      },
+      {
+        "attribute-values": {},
+        "source-credit": "",
+        "type-id": "63cc5d1f-f096-4c94-a43f-ecb32ea94161",
+        "direction": "forward",
+        "target-type": "url",
+        "end": "2022-06-08",
+        "begin": null,
+        "url": {
+          "resource": "https://us.napster.com/artist/jungle",
+          "id": "54364407-55e2-44cf-829e-e3a7c722d91b"
+        },
+        "target-credit": "",
+        "attributes": [],
+        "attribute-ids": {},
+        "ended": true,
+        "type": "streaming"
+      },
+      {
+        "begin": null,
+        "url": {
+          "resource": "https://music.amazon.com/artists/B000QKKY82",
+          "id": "d6ccf057-8850-44a3-819a-f995023ba941"
+        },
+        "target-credit": "",
+        "attributes": [],
+        "attribute-ids": {},
+        "ended": false,
+        "type": "streaming",
+        "attribute-values": {},
+        "source-credit": "",
+        "type-id": "63cc5d1f-f096-4c94-a43f-ecb32ea94161",
+        "direction": "forward",
+        "target-type": "url",
+        "end": null
+      },
+      {
+        "begin": null,
+        "target-credit": "",
+        "url": {
+          "resource": "https://music.apple.com/gb/artist/825833522",
+          "id": "ca49fb9d-2b9c-4de1-8cd3-dc25500bdb78"
+        },
+        "attributes": [],
+        "attribute-ids": {},
+        "ended": false,
+        "type": "streaming",
+        "source-credit": "",
+        "attribute-values": {},
+        "type-id": "63cc5d1f-f096-4c94-a43f-ecb32ea94161",
+        "direction": "forward",
+        "target-type": "url",
+        "end": null
+      },
+      {
+        "attributes": [],
+        "begin": null,
+        "target-credit": "",
+        "url": {
+          "id": "208e19b0-8423-46cd-9f1f-82ad2fbfa7ee",
+          "resource": "https://open.qobuz.com/artist/735419"
+        },
+        "type": "streaming",
+        "attribute-ids": {},
+        "ended": false,
+        "type-id": "63cc5d1f-f096-4c94-a43f-ecb32ea94161",
+        "source-credit": "",
+        "attribute-values": {},
+        "end": null,
+        "direction": "forward",
+        "target-type": "url"
+      },
+      {
+        "begin": null,
+        "url": {
+          "resource": "https://tidal.com/artist/3699412",
+          "id": "eeaa0bd0-53b2-4639-980d-348ae26cb619"
+        },
+        "target-credit": "",
+        "attributes": [],
+        "attribute-ids": {},
+        "ended": false,
+        "type": "streaming",
+        "attribute-values": {},
+        "source-credit": "",
+        "type-id": "63cc5d1f-f096-4c94-a43f-ecb32ea94161",
+        "direction": "forward",
+        "target-type": "url",
+        "end": null
+      },
+      {
+        "begin": null,
+        "url": {
+          "resource": "https://tidal.com/artist/39628751",
+          "id": "465c4290-b507-42ac-a7c5-438264970d3f"
+        },
+        "target-credit": "",
+        "attributes": [],
+        "attribute-ids": {},
+        "ended": false,
+        "type": "streaming",
+        "source-credit": "",
+        "attribute-values": {},
+        "type-id": "63cc5d1f-f096-4c94-a43f-ecb32ea94161",
+        "direction": "forward",
+        "target-type": "url",
+        "end": null
+      },
+      {
+        "type-id": "63cc5d1f-f096-4c94-a43f-ecb32ea94161",
+        "attribute-values": {},
+        "source-credit": "",
+        "end": null,
+        "direction": "forward",
+        "target-type": "url",
+        "attributes": [],
+        "begin": null,
+        "url": {
+          "resource": "https://www.qobuz.com/gb-en/interpreter/jungle/735419",
+          "id": "3e01fcb8-a229-4b9d-a36c-5464daad3cfe"
+        },
+        "target-credit": "",
+        "type": "streaming",
+        "attribute-ids": {},
+        "ended": false
+      },
+      {
+        "direction": "forward",
+        "target-type": "url",
+        "end": null,
+        "attribute-values": {},
+        "source-credit": "",
+        "type-id": "689870a4-a1e4-4912-b17f-7b2664215698",
+        "attribute-ids": {},
+        "ended": false,
+        "type": "wikidata",
+        "begin": null,
+        "url": {
+          "id": "afc7d4fc-7408-400d-ad80-6af973c25543",
+          "resource": "https://www.wikidata.org/wiki/Q17405943"
+        },
+        "target-credit": "",
+        "attributes": []
+      },
+      {
+        "attributes": [],
+        "begin": null,
+        "url": {
+          "resource": "https://www.youtube.com/channel/UCR4a2QKvUuLvLGA6M5MM2ew",
+          "id": "db091270-3610-4633-9bf6-59fa7766ff84"
+        },
+        "target-credit": "",
+        "type": "youtube",
+        "attribute-ids": {},
+        "ended": false,
+        "type-id": "6a540e5b-58c6-4192-b6ba-dbc71ec8fcf0",
+        "source-credit": "",
+        "attribute-values": {},
+        "end": null,
+        "direction": "forward",
+        "target-type": "url"
+      },
+      {
+        "type-id": "631712a0-7525-42ba-b7a3-605aa7a238c4",
+        "attribute-values": {},
+        "source-credit": "",
+        "end": null,
+        "target-type": "url",
+        "direction": "forward",
+        "attributes": [],
+        "url": {
+          "id": "bc7c66d8-d037-45c0-904a-e0aaba8df84e",
+          "resource": "https://music.youtube.com/channel/UC8qPIA18dFORTSUmw0n8U-g"
+        },
+        "target-credit": "",
+        "begin": null,
+        "type": "youtube music",
+        "ended": false,
+        "attribute-ids": {}
+      }
+    ],
+    "begin-area": {
+      "type": null,
+      "sort-name": "London",
+      "id": "f03d09b3-39dc-4083-afd6-159e3f0d462f",
+      "type-id": null,
+      "name": "London",
+      "disambiguation": "Greater London"
+    },
+    "ipis": [],
+    "disambiguation": "London modern soul collective",
+    "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+  }
+}

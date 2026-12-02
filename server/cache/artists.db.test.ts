@@ -186,6 +186,29 @@ describe("concurrent refreshes", () => {
     expect(stored).toHaveLength(a.get(NUBYA_GARCIA)!.length);
   });
 
+  // Each seed is in the other's list, so each request's foreign keys point at the seed the other
+  // is refreshing
+  it("both succeed when each request's seed is in the other's similar list", async () => {
+    const [x, y] = ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"];
+    const listenbrainz = {
+      getSimilar: async (mbids: string[]) =>
+        new Map(mbids.map((m) => [m, [{ mbid: m === x ? y : x, name: m === x ? "Y" : "X", disambiguation: null, score: 1 }]])),
+      getPopularity: async () => new Map(),
+    };
+    for (let round = 0; round < 10; round++) {
+      await db.execute(sql`truncate mb_artists cascade`);
+      const [seedX, seedY] = await db.insert(mbArtists).values([{ mbid: x, name: "X", nameNorm: "x" }, { mbid: y, name: "Y", nameNorm: "y" }]).returning();
+
+      const [a, b] = await Promise.all([
+        getSimilarArtists({ db, listenbrainz, now }, [seedX!]),
+        getSimilarArtists({ db, listenbrainz, now }, [seedY!]),
+      ]);
+
+      expect(a.get(x)!.map((s) => s.mbid)).toEqual([y]);
+      expect(b.get(y)!.map((s) => s.mbid)).toEqual([x]);
+    }
+  });
+
   it("agree on listener counts when two requests refresh them in opposite order", async () => {
     const c = clients();
     await getArtistsByMbid(c.deps(now), [NUBYA_GARCIA, JUNGLE]);
@@ -200,6 +223,23 @@ describe("concurrent refreshes", () => {
 });
 
 describe("getListeners", () => {
+  it("keeps fresh counts and gives null for the rest when ListenBrainz fails, storing nothing for them", async () => {
+    const c = clients();
+    await getArtistsByMbid(c.deps(now), [NUBYA_GARCIA, JUNGLE]);
+    await getListeners(c.deps(now), [NUBYA_GARCIA]);
+    const fresh = (await getListeners(c.deps(now), [NUBYA_GARCIA])).get(NUBYA_GARCIA);
+    const down = {
+      ...c.deps(later(1)),
+      listenbrainz: { getSimilar: async () => new Map(), getPopularity: async () => Promise.reject(new Error("ListenBrainz down")) },
+    };
+
+    const listeners = await getListeners(down, [NUBYA_GARCIA, JUNGLE]);
+
+    expect(listeners).toEqual(new Map([[NUBYA_GARCIA, fresh], [JUNGLE, null]]));
+    const [jungle] = await db.select().from(mbArtists).where(eq(mbArtists.mbid, JUNGLE));
+    expect(jungle!.listenersFetchedAt).toBeNull();
+  });
+
   it("gets stale counts in one ListenBrainz call and keeps them for 30 days", async () => {
     const c = clients();
     await getArtistsByMbid(c.deps(now), [NUBYA_GARCIA, JUNGLE]);

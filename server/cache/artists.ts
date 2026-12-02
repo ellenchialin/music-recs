@@ -71,33 +71,33 @@ export async function getSimilarArtists(
   { db, listenbrainz, now }: Pick<Deps, "db" | "listenbrainz" | "now">,
   seeds: MbArtist[],
 ): Promise<Map<string, CachedSimilar[]>> {
-  // Sorted so every transaction locks seeds in the same order: two requests refreshing the same
-  // seeds in opposite order would otherwise each wait on the other's rows (deadlock, one fails)
-  const stale = seeds.filter((s) => !isFresh(s.similarFetchedAt, now)).sort((a, b) => a.mbid.localeCompare(b.mbid));
+  const stale = seeds.filter((s) => !isFresh(s.similarFetchedAt, now));
   if (stale.length > 0) {
-    const lists = await listenbrainz.getSimilar(stale.map((s) => s.mbid));
+    const staleMbids = stale.map((s) => s.mbid).sort();
+    const lists = await listenbrainz.getSimilar(staleMbids);
+    // Every stale seed's list in one go: four statements however many seeds, not four per seed
+    const similarRows = staleMbids.flatMap((seed) => {
+      const list = lists.get(seed) ?? [];
+      const matches = scaleScores(list.map((a) => a.score));
+      return list.map((a, i) => ({ artistMbid: seed, similarMbid: a.mbid, match: matches[i]! }));
+    });
+    // Similar artists become rows of their own (name only until looked up), which the foreign key
+    // needs and type-ahead can search. Sorted, like every lock below, so two requests take locks in
+    // the same order instead of each waiting on the other's (deadlock, one fails)
+    const artistRows = [...new Map(staleMbids.flatMap((seed) => lists.get(seed) ?? []).map((a) => [a.mbid, a])).values()]
+      .sort((a, b) => a.mbid.localeCompare(b.mbid))
+      .map((a) => ({ mbid: a.mbid, name: a.name, nameNorm: normalizeArtistName(a.name), disambiguation: a.disambiguation }));
+
     // One transaction, so we never end up with a fresh timestamp and an empty list
     await db.transaction(async (tx) => {
-      for (const seed of stale) {
-        const list = lists.get(seed.mbid) ?? [];
-        if (list.length > 0) {
-          // Similar artists become rows of their own (name only until looked up), which the
-          // foreign key needs and type-ahead can search. Existing rows keep their looked-up data
-          await tx
-            .insert(mbArtists)
-            .values(list.map((a) => ({ mbid: a.mbid, name: a.name, nameNorm: normalizeArtistName(a.name), disambiguation: a.disambiguation })))
-            .onConflictDoNothing();
-        }
-        await tx.delete(mbArtistSimilar).where(eq(mbArtistSimilar.artistMbid, seed.mbid));
-        const matches = scaleScores(list.map((a) => a.score));
-        if (list.length > 0) {
-          await tx
-            .insert(mbArtistSimilar)
-            .values(list.map((a, i) => ({ artistMbid: seed.mbid, similarMbid: a.mbid, match: matches[i]! })))
-            .onConflictDoNothing();
-        }
-        await tx.update(mbArtists).set({ similarFetchedAt: now }).where(eq(mbArtists.mbid, seed.mbid));
-      }
+      // "No key update" rather than "update": it doesn't block another request's foreign keys
+      // pointing at these seeds (they take "key share" locks), which "update" would, both ways
+      await tx.select({ mbid: mbArtists.mbid }).from(mbArtists).where(inArray(mbArtists.mbid, staleMbids)).orderBy(asc(mbArtists.mbid)).for("no key update");
+      // Existing rows keep their looked-up data
+      if (artistRows.length > 0) await tx.insert(mbArtists).values(artistRows).onConflictDoNothing();
+      await tx.delete(mbArtistSimilar).where(inArray(mbArtistSimilar.artistMbid, staleMbids));
+      if (similarRows.length > 0) await tx.insert(mbArtistSimilar).values(similarRows).onConflictDoNothing();
+      await tx.update(mbArtists).set({ similarFetchedAt: now }).where(inArray(mbArtists.mbid, staleMbids));
     });
   }
 
@@ -120,7 +120,9 @@ export async function getSimilarArtists(
 }
 
 // ListenBrainz listener counts for artists already stored (seeds or similar artists). null means
-// ListenBrainz has no count; that's remembered too
+// ListenBrainz has no count; that's remembered too. If ListenBrainz fails, stale artists get null
+// (not stored, so the next request asks again) and the fresh counts still count: one artist's
+// failed lookup only costs that artist its popularity score, as in v2
 export async function getListeners(
   { db, listenbrainz, now }: Pick<Deps, "db" | "listenbrainz" | "now">,
   mbids: string[],
@@ -135,8 +137,9 @@ export async function getListeners(
 
   const stale = rows.filter((r) => !isFresh(r.fetchedAt, now)).map((r) => r.mbid);
   if (stale.length > 0) {
-    const counts = await listenbrainz.getPopularity(stale);
-    for (const mbid of stale) listeners.set(mbid, counts.get(mbid)?.listeners ?? null);
+    const counts = await listenbrainz.getPopularity(stale).catch(() => null);
+    for (const mbid of stale) listeners.set(mbid, counts?.get(mbid)?.listeners ?? null);
+    if (!counts) return listeners;
     // One statement for the whole list: a candidate list can be a few hundred artists
     const values = sql.join(
       stale.map((mbid) => sql`(${mbid}::uuid, ${listeners.get(mbid)}::integer)`),

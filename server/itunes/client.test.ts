@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import badRequest from "./fixtures/search-bad-request.json";
+import artistsJungle from "./fixtures/artists-jungle.json";
+import lookupSongs from "./fixtures/lookup-songs.json";
 import utada from "./fixtures/search-utada-first-love.json";
 import { ItunesError, createItunesClient } from "./client";
 
@@ -69,5 +71,47 @@ describe("createItunesClient", () => {
 
     expect(err).toBeInstanceOf(ItunesError);
     expect(err).toMatchObject({ status: 403 });
+  });
+});
+
+describe("searchArtists", () => {
+  it("searches artists, not songs, with each one's iTunes ID and genre", async () => {
+    const { fetch, calls } = fakeFetch(200, artistsJungle.body);
+
+    const artists = await createItunesClient({ fetch }).searchArtists("Jungle", { country: "US" });
+
+    expect(artists[0]).toEqual({ id: 825833522, name: "Jungle", genre: "Electronic" });
+    expect(artists.filter((a) => a.name === "Jungle").length).toBeGreaterThan(5);
+    expect(Object.fromEntries(calls[0]?.searchParams ?? [])).toMatchObject({ term: "Jungle", entity: "musicArtist", country: "US" });
+  });
+
+  it("gives null for an artist without a genre", async () => {
+    const { fetch } = fakeFetch(200, artistsJungle.body);
+
+    const artists = await createItunesClient({ fetch }).searchArtists("Jungle");
+
+    expect(artists.find((a) => a.id === 1712951703)?.genre).toBeNull();
+  });
+});
+
+describe("lookupSongs", () => {
+  it("lists an artist's songs by iTunes ID, most popular first, each with its own artist ID", async () => {
+    const { fetch, calls } = fakeFetch(200, lookupSongs.body);
+
+    const songs = await createItunesClient({ fetch }).lookupSongs(825833522, { limit: 10 });
+
+    expect(calls[0]?.pathname).toBe("/lookup");
+    expect(Object.fromEntries(calls[0]?.searchParams ?? [])).toMatchObject({ id: "825833522", entity: "song", limit: "10", country: "TW" });
+    // The artist entry that heads the answer isn't a song
+    expect(songs[0]).toMatchObject({ name: "Casio", artist: "Jungle", artistId: 825833522 });
+    expect(songs.every((s) => s.previewUrl === null || s.previewUrl.startsWith("https://"))).toBe(true);
+  });
+
+  it("keeps songs by others that feature the artist, marked with their own artist ID", async () => {
+    const { fetch } = fakeFetch(200, lookupSongs.body);
+
+    const songs = await createItunesClient({ fetch }).lookupSongs(53698);
+
+    expect(songs.some((s) => s.artistId !== 53698 && s.name.includes("Steve Lacy"))).toBe(true);
   });
 });

@@ -30,6 +30,10 @@ describe("recommend", () => {
     expect(recommend({ seeds: [radiohead] }).algoVersion).toBe(ALGO_VERSION);
   });
 
+  it("labels the result with the version it's given (v3 runs the same ranking on other data)", () => {
+    expect(recommend({ seeds: [radiohead], algoVersion: "v3" }).algoVersion).toBe("v3");
+  });
+
   it("returns the best-scored similar artists up to the limit", () => {
     const { artists } = recommend({ seeds: [radiohead], limit: 3 });
     expect(artists.map((a) => a.name)).toEqual(
@@ -62,7 +66,7 @@ describe("recommend", () => {
   it("leaves out the artists to exclude", () => {
     const { artists } = recommend({
       seeds: [radiohead],
-      exclude: [{ nameNorm: "thom yorke", mbid: null }],
+      exclude: [{ key: "thom yorke", mbid: null }],
       limit: 3,
     });
     expect(artists.map((a) => a.name)).not.toContain("Thom Yorke");
@@ -71,7 +75,7 @@ describe("recommend", () => {
 
   it("fills the list after removing excluded artists", () => {
     const list = seed("A", [["B", 0.9], ["C", 0.8], ["D", 0.7]]);
-    const { artists } = recommend({ seeds: [list], exclude: [{ nameNorm: "b", mbid: null }], limit: 2 });
+    const { artists } = recommend({ seeds: [list], exclude: [{ key: "b", mbid: null }], limit: 2 });
     expect(artists.map((a) => a.name)).toEqual(["C", "D"]);
   });
 

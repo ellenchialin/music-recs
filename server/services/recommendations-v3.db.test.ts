@@ -1,0 +1,236 @@
+import { sql } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
+import { getDb } from "../db/client";
+import { ItunesError } from "../itunes/client";
+import type { ItunesSong } from "../itunes/schemas";
+import { SeedNotFoundError } from "./recommendations";
+import { getRecommendationsV3 } from "./recommendations-v3";
+
+const db = getDb();
+const now = new Date("2026-12-03T12:00:00Z");
+
+// Readable fake MBIDs: id(1) = 00000000-0000-4000-8000-000000000001
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+type FakeArtist = { name: string; tags?: string[]; similar?: [number, number][]; listeners?: number; song?: "found" | "none" | "error" };
+
+// A fake world every fake client answers from, keyed by MBID number; each call is recorded
+function fakeWorld(artists: Record<number, FakeArtist>) {
+  const calls: string[] = [];
+  const byMbid = new Map(Object.entries(artists).map(([n, a]) => [id(Number(n)), { ...a, n: Number(n) }]));
+  const songFor = (n: number): ItunesSong => ({
+    id: 1000 + n,
+    name: `${byMbid.get(id(n))!.name} Hit`,
+    artist: byMbid.get(id(n))!.name,
+    artistId: n,
+    album: null,
+    previewUrl: `https://audio.example/${n}.m4a`,
+    artworkUrl: "https://art.example/600x600bb.jpg",
+  });
+
+  return {
+    calls,
+    deps: {
+      db,
+      now,
+      musicbrainz: {
+        getArtists: async (mbids: string[]) => {
+          calls.push(`mb artists ${mbids.length}`);
+          return new Map(
+            mbids.flatMap((m) => {
+              const a = byMbid.get(m);
+              return a ? [[m, { mbid: m, name: a.name, disambiguation: null, score: 100, tags: a.tags ?? [] }] as const] : [];
+            }),
+          );
+        },
+        // The iTunes artist ID is the fake artist's number
+        getAppleMusicArtistId: async (mbid: string) => {
+          calls.push("mb apple");
+          return byMbid.get(mbid)?.n ?? null;
+        },
+      },
+      listenbrainz: {
+        getSimilar: async (mbids: string[]) => {
+          calls.push(`lb similar ${mbids.length}`);
+          return new Map(
+            mbids.map((m) => [
+              m,
+              (byMbid.get(m)?.similar ?? []).map(([n, score]) => ({ mbid: id(n), name: byMbid.get(id(n))!.name, disambiguation: null, score })),
+            ]),
+          );
+        },
+        getPopularity: async (mbids: string[]) => {
+          calls.push(`lb popularity ${mbids.length}`);
+          return new Map(mbids.map((m) => [m, { listeners: byMbid.get(m)?.listeners ?? 0, listens: 0 }]));
+        },
+      },
+      itunes: {
+        searchArtists: async () => {
+          calls.push("itunes artists");
+          return [];
+        },
+        lookupSongs: async (artistId: number) => {
+          calls.push("itunes songs");
+          const mode = byMbid.get(id(artistId))?.song ?? "found";
+          if (mode === "error") throw new ItunesError("song lookup: HTTP 503", 503);
+          return mode === "none" ? [] : [songFor(artistId)];
+        },
+      },
+    },
+  };
+}
+
+// Tame Impala (1) and Kokoroko (2) as seeds; both are similar to Khruangbin (5)
+const world = (extra: Record<number, FakeArtist> = {}) =>
+  fakeWorld({
+    1: { name: "Tame Impala", similar: [[3, 90], [5, 50], [4, 60]] },
+    2: { name: "Kokoroko", similar: [[6, 80], [5, 40]] },
+    3: { name: "Pond", listeners: 10 },
+    4: { name: "MGMT", listeners: 5000 },
+    5: { name: "Khruangbin", listeners: 3000 },
+    6: { name: "Ezra Collective", listeners: 800 },
+    ...extra,
+  });
+
+beforeEach(async () => {
+  await db.execute(sql`truncate mb_artists cascade`);
+});
+
+describe("getRecommendationsV3", () => {
+  it("merges the seeds' similar artists by MBID and labels the list v3", async () => {
+    const w = world();
+
+    const result = await getRecommendationsV3(w.deps, { seeds: [id(1), id(2)], previews: "cached" });
+
+    expect(result.algoVersion).toBe("v3");
+    expect(result.seeds).toEqual(["Tame Impala", "Kokoroko"]);
+    expect(result.recommendations.map((r) => [r.artist, r.mbid])).toEqual([
+      ["Khruangbin", id(5)],
+      ["Ezra Collective", id(6)],
+      ["Pond", id(3)],
+      ["MGMT", id(4)],
+    ]);
+    expect(result.recommendations[0]!.sources).toEqual(["Tame Impala", "Kokoroko"]);
+  });
+
+  // Names are ambiguous: two artists called Steve Lacy stay two records
+  it("keeps same-name artists apart", async () => {
+    const w = fakeWorld({
+      1: { name: "Thundercat", similar: [[7, 90]] },
+      2: { name: "Don Cherry", similar: [[8, 90]] },
+      7: { name: "Steve Lacy" },
+      8: { name: "Steve Lacy" },
+    });
+
+    const result = await getRecommendationsV3(w.deps, { seeds: [id(1), id(2)], previews: "cached" });
+
+    expect(result.recommendations.map((r) => r.mbid).sort()).toEqual([id(7), id(8)]);
+  });
+
+  it("never recommends a seed, and leaves out the MBIDs to exclude", async () => {
+    const w = world({ 1: { name: "Tame Impala", similar: [[2, 99], [3, 90], [4, 60]] } });
+
+    const result = await getRecommendationsV3(w.deps, { seeds: [id(1)], exclude: [id(3)], previews: "cached" });
+
+    expect(result.recommendations.map((r) => r.artist)).toEqual(["Kokoroko", "MGMT"]);
+    const again = await getRecommendationsV3(w.deps, { seeds: [id(1), id(2)], previews: "cached" });
+    expect(again.recommendations.map((r) => r.artist)).not.toContain("Kokoroko");
+  });
+
+  it("counts a seed entered twice once", async () => {
+    const w = world();
+
+    const result = await getRecommendationsV3(w.deps, { seeds: [id(1), id(1)], previews: "cached" });
+
+    expect(result.seeds).toEqual(["Tame Impala"]);
+    expect(result.recommendations[0]!.sources).toEqual(["Tame Impala"]);
+  });
+
+  it("throws SeedNotFoundError for an MBID MusicBrainz doesn't know", async () => {
+    const w = world();
+
+    const error = await getRecommendationsV3(w.deps, { seeds: [id(1), id(99)] }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(SeedNotFoundError);
+    expect(error).toMatchObject({ seed: id(99), suggestions: [] });
+  });
+
+  it("waits for each record's song when asked to", async () => {
+    const w = world({ 6: { name: "Ezra Collective", song: "none" } });
+
+    const result = await getRecommendationsV3(w.deps, { seeds: [id(1), id(2)], previews: "wait" });
+
+    const khruangbin = result.recommendations.find((r) => r.artist === "Khruangbin")!;
+    expect(khruangbin.track).toEqual({ title: "Khruangbin Hit", artworkUrl: "https://art.example/600x600bb.jpg" });
+    expect(khruangbin.preview).toEqual({ status: "available", url: "https://audio.example/5.m4a" });
+    expect(result.recommendations.find((r) => r.artist === "Ezra Collective")).toMatchObject({ track: null, preview: { status: "unavailable" } });
+  });
+
+  it("gives one record an error preview when its lookup fails, without failing the list", async () => {
+    const w = world({ 3: { name: "Pond", song: "error" } });
+
+    const result = await getRecommendationsV3(w.deps, { seeds: [id(1), id(2)], previews: "wait" });
+
+    expect(result.recommendations.find((r) => r.artist === "Pond")).toMatchObject({ track: null, preview: { status: "error" } });
+    expect(result.recommendations.find((r) => r.artist === "MGMT")?.preview.status).toBe("available");
+  });
+
+  it("answers with cached songs only, leaving the rest pending, when previews are 'cached'", async () => {
+    const w = world();
+    await getRecommendationsV3(w.deps, { seeds: [id(1)], previews: "wait" });
+    w.calls.length = 0;
+
+    const result = await getRecommendationsV3(w.deps, { seeds: [id(1), id(2)], previews: "cached" });
+
+    expect(result.recommendations.find((r) => r.artist === "Pond")?.preview.status).toBe("available");
+    expect(result.recommendations.find((r) => r.artist === "Ezra Collective")?.preview).toEqual({ status: "pending" });
+    expect(w.calls.filter((c) => c.startsWith("itunes") || c === "mb apple")).toEqual([]);
+  });
+
+  it("re-orders by ListenBrainz listeners off balanced, in one popularity call", async () => {
+    const w = world();
+
+    const mainstream = await getRecommendationsV3(w.deps, { seeds: [id(1), id(2)], previews: "cached", popularity: "mainstream" });
+
+    expect(mainstream.popularity).toBe("mainstream");
+    expect(mainstream.recommendations.map((r) => r.artist)).toEqual(["Khruangbin", "MGMT", "Ezra Collective", "Pond"]);
+    expect(w.calls.filter((c) => c.startsWith("lb popularity"))).toEqual(["lb popularity 4"]);
+  });
+
+  it("keeps the similarity order when listener counts can't be fetched", async () => {
+    const w = world();
+    w.deps.listenbrainz.getPopularity = async () => {
+      throw new Error("ListenBrainz down");
+    };
+
+    const result = await getRecommendationsV3(w.deps, { seeds: [id(1), id(2)], previews: "cached", popularity: "obscure" });
+
+    expect(result.recommendations.map((r) => r.artist)).toEqual(["Khruangbin", "Ezra Collective", "Pond", "MGMT"]);
+  });
+
+  // Review E1: a round labelled "mainstream" must be ranked by popularity, or the per-setting
+  // Taste Check stats pool similarity-ranked lists into it
+  it("still re-orders by the cached listener counts when a new artist's lookup fails", async () => {
+    const w = world({ 7: { name: "Mildlife", similar: [[8, 10]] }, 8: { name: "Parcels", listeners: 100 } });
+    // Caches fresh counts for 3–6
+    await getRecommendationsV3(w.deps, { seeds: [id(1), id(2)], previews: "cached", popularity: "mainstream" });
+    w.deps.listenbrainz.getPopularity = async () => {
+      throw new Error("ListenBrainz down");
+    };
+
+    // A third seed brings in Parcels, who has no count yet
+    const mainstream = await getRecommendationsV3(w.deps, { seeds: [id(1), id(2), id(7)], previews: "cached", popularity: "mainstream" });
+
+    expect(mainstream.recommendations.map((r) => r.artist)).toEqual(["Khruangbin", "MGMT", "Ezra Collective", "Pond", "Parcels"]);
+  });
+
+  it("makes no MusicBrainz or ListenBrainz calls on a second request within 30 days", async () => {
+    const w = world();
+    await getRecommendationsV3(w.deps, { seeds: [id(1), id(2)], previews: "cached" });
+    w.calls.length = 0;
+
+    await getRecommendationsV3(w.deps, { seeds: [id(1), id(2)], previews: "cached" });
+
+    expect(w.calls).toEqual([]);
+  });
+});

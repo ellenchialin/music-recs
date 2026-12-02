@@ -46,22 +46,24 @@ async function tripBreaker({ db, now }: Deps, name: string) {
   await db.insert(rateLimits).values({ key: `breaker:${name}`, windowStart: now(), count: 1 }).onConflictDoNothing();
 }
 
-export function withItunesBudget<T extends Pick<ItunesClient, "searchTracks">>(client: T, deps: Deps): T {
+// Every method (song search, artist search, song lookup) shares one budget and one breaker
+export function withItunesBudget<T extends Partial<ItunesClient>>(client: T, deps: Deps): T {
   const limit = deps.limit ?? ITUNES_PER_MINUTE;
-  return {
-    ...client,
-    searchTracks: async (...args: Parameters<ItunesClient["searchTracks"]>) => {
+  const wrapped = Object.entries(client).map(([name, fn]) => [
+    name,
+    async (...args: unknown[]) => {
       if ((await breakerOpen(deps, "itunes")) || !(await takeFromBudget(deps, "itunes", limit))) {
-        throw new ItunesError("search: skipped, over the site-wide budget", 429);
+        throw new ItunesError(`${name}: skipped, over the site-wide budget`, 429);
       }
       try {
-        return await client.searchTracks(...args);
+        return await (fn as (...a: unknown[]) => Promise<unknown>)(...args);
       } catch (err) {
         if (err instanceof ItunesError && (err.status === 403 || err.status === 429)) await tripBreaker(deps, "itunes");
         throw err;
       }
     },
-  };
+  ]);
+  return Object.fromEntries(wrapped) as T;
 }
 
 export function withLastfmBudget<T extends Partial<LastfmClient>>(client: T, deps: Deps): T {

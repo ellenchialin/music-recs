@@ -12,6 +12,8 @@ export type Preview =
 
 export type RecommendationCard = {
   artist: string;
+  // MusicBrainz ID, set from v3 on: names are ambiguous, so exploring and previews go by it
+  mbid?: string;
   score: number;
   // Seeds this artist came from
   sources: string[];

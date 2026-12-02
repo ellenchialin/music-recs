@@ -1,6 +1,6 @@
 import { USER_AGENT } from "../../shared/user-agent";
-import { mbidBatches } from "../../shared/utils/mbid-batches";
-import { artistSearchResponse, errorResponse, type MusicbrainzArtist } from "./schemas";
+import { mbidBatches, validMbids } from "../../shared/utils/mbid-batches";
+import { artistLinksResponse, artistSearchResponse, errorResponse, type MusicbrainzArtist } from "./schemas";
 
 const SEARCH_URL = "https://musicbrainz.org/ws/2/artist";
 // Below this, matches are word overlaps ("no such artist" finds "No Doubt"), not the artist typed
@@ -29,14 +29,24 @@ export function escapeLucene(text: string): string {
   return text.replace(/[+\-&|!(){}[\]^"~*?:\\/]/g, "\\$&").replace(/\b(AND|OR|NOT)\b/g, (op) => op.toLowerCase());
 }
 
+// music.apple.com/gb/artist/825833522, itunes.apple.com/gb/artist/id825833522, or with a name
+// before the ID (music.apple.com/us/artist/jungle/825833522)
+const APPLE_ARTIST = /^https?:\/\/(?:music|itunes)\.apple\.com\/(?:[a-z]{2}\/)?artist\/(?:[^/]+\/)?(?:id)?(\d+)/;
+
+function appleMusicArtistId(links: string[]): number | null {
+  for (const link of links) {
+    const id = APPLE_ARTIST.exec(link)?.[1];
+    if (id) return Number(id);
+  }
+  return null;
+}
+
 const isRealArtist = (a: MusicbrainzArtist) => !SPECIAL_PURPOSE.has(a.mbid) && !/^\[.*\]$/.test(a.name);
 
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export function createMusicbrainzClient({ fetch = globalThis.fetch }: { fetch?: Fetch } = {}) {
-  async function search(label: string, query: string, limit: number): Promise<MusicbrainzArtist[]> {
-    const url = new URL(SEARCH_URL);
-    url.search = new URLSearchParams({ query, limit: String(limit), fmt: "json" }).toString();
+  async function get(label: string, url: URL): Promise<unknown> {
     const res = await fetch(url, { headers: { "user-agent": USER_AGENT } });
     let body: unknown;
     try {
@@ -49,7 +59,13 @@ export function createMusicbrainzClient({ fetch = globalThis.fetch }: { fetch?: 
       const error = errorResponse.safeParse(body);
       throw new MusicbrainzError(`${label}: HTTP ${res.status}${error.success ? `, ${error.data.error}` : ""}`, res.status);
     }
-    return artistSearchResponse.parse(body).filter(isRealArtist);
+    return body;
+  }
+
+  async function search(label: string, query: string, limit: number): Promise<MusicbrainzArtist[]> {
+    const url = new URL(SEARCH_URL);
+    url.search = new URLSearchParams({ query, limit: String(limit), fmt: "json" }).toString();
+    return artistSearchResponse.parse(await get(label, url)).filter(isRealArtist);
   }
 
   return {
@@ -69,6 +85,21 @@ export function createMusicbrainzClient({ fetch = globalThis.fetch }: { fetch?: 
         for (const a of artists) byMbid.set(a.mbid, a);
       }
       return byMbid;
+    },
+
+    // The iTunes artist ID from the artist's Apple Music link, which names the right iTunes artist
+    // where a search by name can't ("Jungle" is ten artists there). null when there's no link
+    async getAppleMusicArtistId(mbid: string): Promise<number | null> {
+      if (validMbids([mbid]).length === 0) return null;
+      const url = new URL(`${SEARCH_URL}/${mbid}`);
+      url.search = new URLSearchParams({ inc: "url-rels", fmt: "json" }).toString();
+      try {
+        return appleMusicArtistId(artistLinksResponse.parse(await get("artist links", url)));
+      } catch (err) {
+        // Merged or deleted since we stored it
+        if (err instanceof MusicbrainzError && err.status === 404) return null;
+        throw err;
+      }
     },
 
     // Artists carrying a tag, ranked by how well the tag matches, not by popularity

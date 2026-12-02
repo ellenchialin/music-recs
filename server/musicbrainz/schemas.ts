@@ -29,3 +29,8 @@ export const artistSearchResponse = z.object({ artists: z.array(artist) }).trans
 export type MusicbrainzArtist = z.output<typeof artist>;
 
 export const errorResponse = z.object({ error: z.string() });
+
+// One artist's links (inc=url-rels): just the URLs
+export const artistLinksResponse = z
+  .object({ relations: z.array(z.object({ url: z.object({ resource: z.string() }).optional() })).optional() })
+  .transform((a) => (a.relations ?? []).flatMap((r) => (r.url ? [r.url.resource] : [])));

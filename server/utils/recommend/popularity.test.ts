@@ -73,4 +73,11 @@ describe("rerankByPopularity", () => {
     expect(candidates).toEqual(before);
     expect(result.find((c) => c.name === "Huge")?.score).toBe(0.5);
   });
+
+  it("looks listener counts up by key when candidates have one", () => {
+    const candidates = pool([["A", null], ["B", null]]).candidates.map((c, i) => ({ ...c, key: `mbid-${i}` }));
+    const listeners = new Map([["mbid-0", 10], ["mbid-1", 1000]]);
+
+    expect(names(rerankByPopularity(candidates, listeners, "mainstream"))).toEqual(["B", "A"]);
+  });
 });

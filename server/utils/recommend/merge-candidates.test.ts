@@ -63,4 +63,18 @@ describe("mergeCandidates", () => {
   it("returns an empty list for no seeds", () => {
     expect(mergeCandidates([])).toEqual([]);
   });
+
+  // v3 keys artists by MBID: two artists called Steve Lacy are two candidates
+  it("keeps same-name artists apart when their keys differ", () => {
+    const steveLacy = (key: string, match: number) => ({ name: "Steve Lacy", nameNorm: "steve lacy", mbid: key, key, match });
+    const merged = mergeCandidates([
+      { seed: "Thundercat", seedMbid: null, weight: 1, similar: [steveLacy("singer", 0.9)] },
+      { seed: "Don Cherry", seedMbid: null, weight: 1, similar: [steveLacy("saxophonist", 0.9)] },
+    ]);
+
+    expect(merged.map((c) => [c.key, c.sources])).toEqual([
+      ["saxophonist", ["Don Cherry"]],
+      ["singer", ["Thundercat"]],
+    ]);
+  });
 });
