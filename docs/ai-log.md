@@ -643,3 +643,29 @@ The server-side search cache lives in each Vercel instance's memory, so it rarel
 | 2 | K1, K2 (abstraction-skeptic): wrappers with no production caller yet; single-use options | No change | Rejected by the judge | Unproven (the delete-and-rerun wasn't finished), and the budgets are planned phase 2 groundwork. S1's fix removed the generic retry hook anyway |
 | 3 | Performance (four unproven items: the 1 s retry in type-ahead, the sleep holding a function, bursts within a minute, one Postgres write per request) | Measure in phase 4 when routes use the clients | Rejected for now by the judge | Nothing calls these clients yet; type-ahead searches the local `artists` table first (plan). Check whether type-ahead should skip the retry when wiring it in |
 | 4 | Security unproven: upstream text in logs (no length cap or newline stripping) | Revisit if a path from visitor input to that text appears | Noted | No such path found |
+
+## 2026-12-02 · Replacing Last.fm, phase 3: tables keyed by MBID
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Change `artists` / `artist_similar` in place, or add new tables? | New tables `mb_artists` (MBID primary key, name not unique, disambiguation, tags, ListenBrainz listeners, a fetched-at per source) and `mb_artist_similar` (both sides reference `mb_artists`, match scaled 0–1); the Last.fm tables stay for v2 until phase 7 drops them | New tables | In place would break v2's upsert on `name_norm` between phases 3 and 7 and need "rows without an MBID are stale" logic. New tables keep every phase green; decision 3 (let Last.fm rows expire) still holds |
+| 2 | What phase 3 covers | Artists, similar lists and listener counts (`server/cache/artists.ts`). Tracks by MBID go to phase 4 with the track choice, tag charts to phase 6 with the blind test control, type-ahead on `mb_artists` to phase 5 | Adopted | Each table arrives with the code that uses it |
+| 3 | Similar artists from ListenBrainz arrive with a name only | Store them as `mb_artists` rows without `info_fetched_at` | Adopted | The foreign key needs them, and type-ahead can search them (the plan's "local table first"); a later lookup fills in tags and keeps the row |
+| 4 | Writing a few hundred listener counts | One `update … from (values …)` statement instead of one update per artist | Adopted | A candidate list is up to ~300 artists; one round trip instead of 300 |
+| 5 | Scaling ListenBrainz scores to 0–1 | Exercise 4 (`docs/exercises/04-scale-scores.md`): `scaleScores` divides by each list's highest score | Done by Claude at my request | Raw scores depend on the seed (Nubya Garcia's best is 376, Jungle's 1242). `Math.max(0, ...scores)` covers both the empty list (`Math.max()` is `-Infinity`) and a highest of 0. The exercise page stays as a reference |
+
+## 2026-12-02 · Learning loop without exercises
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Keep exercises? | — | No more exercises; concept explanations stay (frontend analogies, `docs/concepts.md`, the "after each step" explanation) | My call. CLAUDE.md, the `/review-panel` skill and the judge no longer offer exercises; `docs/exercises/` stays as a record |
+
+## 2026-12-02 · Review of phase 3 (tables keyed by MBID)
+
+`/review-panel` on the uncommitted phase 3 changes with eval-integrity, performance and abstraction-skeptic.
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | E1 (eval-integrity, judged must fix): two requests refreshing the same stale seeds in opposite order deadlock (Postgres 40P01) and one fails | Sort the stale seeds by MBID before the transaction, so every transaction locks them in the same order | Adopted (I asked Claude to fix it) | The reviewer's scenario is now in `artists.db.test.ts`: red 3 of 3 runs without the fix ("deadlock detected"), green 5 of 5 with it. Alternatives: an advisory lock per seed, or retrying on 40P01; the fixed order removes the cause instead |
+| 2 | P1 (performance, follow-up): `getSimilarArtists` sends 4 statements per stale seed (24 for 5 seeds) | Batch them into 4 statements for all seeds | Phase 4 | Nothing calls it yet; the app sends at most 3 seeds, and a seed's list is refreshed once in 30 days. Measure on the Recommend path when it's wired, keeping the lock order fixed |
+| 3 | Abstraction-skeptic: no findings; unproven items (`getListeners` concurrency, `scaleScores` range, the `similar_mbid` index, waterfalls between lookups) | — | Rejected by the judge | No failing evidence; `getListeners` in opposite order is now a passing test. Pool drift and v2/v3 stats separation get re-checked in phases 4 and 6 |

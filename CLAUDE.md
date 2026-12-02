@@ -50,24 +50,18 @@ CI (`.github/workflows/ci.yml`) runs typecheck → lint → test, and E2E in a p
 
 My background: frontend engineer (4 years of React and TypeScript, some Vue). On my previous project (job-alert-triage) I learned Postgres, Drizzle, API routes, transactions, idempotent writes, advisory locks and evals.
 
-This project keeps that project's learning loop, plus TDD:
+This project keeps that project's learning loop, plus TDD. Since 2026-12-02 there are no exercises: Claude writes all the code and keeps explaining it (`docs/exercises/` stays as a record).
 
 1. **Concept first**: explain new concepts with frontend analogies and add them to `docs/concepts.md`.
 2. **Demo** (Claude): write the tests first and explain in plain words what each one checks; then write the implementation and walk through it.
 3. **See the result**: not just green tests, but the result itself: the page, the API's JSON, the tables in Drizzle Studio.
-4. **My turn**: Claude gives a failing test and hints, and I write the implementation. When I'm stuck, give hints first; give code only when I ask.
-5. **Review** (Claude): ask "what if…" questions and have me add a test case.
+4. **Review** (Claude): raise "what if…" cases and cover the ones that matter with tests.
 
-Exercise rules:
-
-- Exercises go in `docs/exercises/NN-<topic>.md`. Unfinished functions throw `new Error("TODO: exercise N")`, and their tests start red.
-- Copyable code blocks must run as-is, with no `?` placeholders.
-- One new concept per exercise.
-- The schedule is one week, so exercises are small: each fits in 30 minutes.
+Copyable code blocks in docs must run as-is, with no `?` placeholders.
 
 After each step, explain: the concept used, why it's designed this way, alternatives and trade-offs, and how I can verify it myself.
 
-Review: the session that wrote the code never reviews it. Reviewer subagents in `.claude/agents/` each take one stance in a clean context (only the diff, `SPEC.md`, this file and `docs/ai-log.md`) and back every finding with evidence: a failing test, a reproducible request or a measurement. Pick the ones the change touches: `eval-integrity` (blind test, stats), `security-abuse` (APIs, cookies, LLM cost), `performance`, `a11y` (pages, components), `abstraction-skeptic` (new layers). Then hand all findings to `judge`, which reruns the evidence and sorts them into must fix / follow-up / rejected. Judged red tests can become exercises. `/review-panel [range] [reviewer…]` runs all of this; only I start it (it's several agents and a build), but suggest it in one line when a finished feature, a change before a PR or deploy, or a change to `server/api`, rate limits, the LLM or the blind test hasn't been reviewed. Not for docs-only changes or my own exercise solutions.
+Review: the session that wrote the code never reviews it. Reviewer subagents in `.claude/agents/` each take one stance in a clean context (only the diff, `SPEC.md`, this file and `docs/ai-log.md`) and back every finding with evidence: a failing test, a reproducible request or a measurement. Pick the ones the change touches: `eval-integrity` (blind test, stats), `security-abuse` (APIs, cookies, LLM cost), `performance`, `a11y` (pages, components), `abstraction-skeptic` (new layers). Then hand all findings to `judge`, which reruns the evidence and sorts them into must fix / follow-up / rejected. `/review-panel [range] [reviewer…]` runs all of this; only I start it (it's several agents and a build), but suggest it in one line when a finished feature, a change before a PR or deploy, or a change to `server/api`, rate limits, the LLM or the blind test hasn't been reviewed. Not for docs-only changes.
 
 ## graphify
 

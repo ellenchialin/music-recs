@@ -64,11 +64,11 @@ Today: about 46 Last.fm calls. Proposed: seeds already carry MBIDs from type-ahe
 
 - **Clients**: `server/musicbrainz/` and `server/listenbrainz/`, each with zod schemas, recorded fixtures (`pnpm record:musicbrainz`, `pnpm record:listenbrainz`) and tests, like `server/lastfm/`. Each logs the upstream status and body before mapping a failure to 502.
 - **Budgets**: `budgetedMusicbrainzFetch` (60 requests/min) and `budgetedListenbrainzFetch` (60/min) in `external-budget.ts`, replacing Last.fm's 200/min.
-- **Schema** (drizzle-kit migration):
-  - `artists`: `mbid` becomes the unique key; `name_norm` stays indexed but not unique (two Steve Lacys); `listeners` becomes ListenBrainz's user count; add `disambiguation`.
-  - `artist_similar`: keyed by MBID; `match` holds ListenBrainz's score scaled to 0–1 per list.
-  - `tag_charts`: same table, filled from MusicBrainz tag search ranked by ListenBrainz popularity.
-  - `tracks`: keyed by artist MBID instead of name.
+- **Schema** (decision 6: new tables beside the Last.fm ones, which v2 keeps using until phase 7 drops them):
+  - `mb_artists`: `mbid` is the primary key; `name_norm` indexed but not unique (two Steve Lacys); `disambiguation`, `tags`, ListenBrainz `listeners`, and a fetched-at per source (MusicBrainz info, listeners, similar list). Similar artists are stored as rows too, name only, so type-ahead can find them.
+  - `mb_artist_similar`: both sides reference `mb_artists`; `match` holds ListenBrainz's score scaled to 0–1 per list.
+  - Tracks keyed by artist MBID: a new table in phase 4, with the track choice.
+  - Tag charts from MusicBrainz tag search ranked by ListenBrainz popularity: phase 6, with the blind test control.
 - **Algorithm v3** (`ALGO_VERSION = "v3"`): same merge and popularity re-rank over the new scores. The blind test's control group changes source too, so v3 numbers start fresh; `/stats` already separates versions.
 - **Seeds**: type-ahead shows name plus disambiguation; the chosen MBID travels with the seed. URLs carry name plus MBID (decision 2).
 - **By vibe tools**: same four tools on the new clients (search, tags and popularity, similar, top artists for a tag). The grounding rule stays: only artists a lookup returned.
@@ -77,15 +77,18 @@ Today: about 46 Last.fm calls. Proposed: seeds already carry MBIDs from type-ahe
 
 ## Phases
 
-Each phase is TDD and ends green; exercises marked ✎ fit the 30-minute format.
+Each phase is TDD and ends green.
 
-1. **Clients and fixtures** ✅ 2026-12-02: `server/musicbrainz/` (plain-text search with Lucene escaping, `getArtists` by MBIDs with tags in one call, `searchByTag`) and `server/listenbrainz/` (`getSimilar` for several seeds in one call, `getPopularity` in one POST), `shared/user-agent.ts`, `pnpm record:musicbrainz` / `record:listenbrainz`. Error logging moves to phase 2 with the budgets. ✎ scaling ListenBrainz scores to 0–1 goes with phase 3.
+1. **Clients and fixtures** ✅ 2026-12-02: `server/musicbrainz/` (plain-text search with Lucene escaping, `getArtists` by MBIDs with tags in one call, `searchByTag`) and `server/listenbrainz/` (`getSimilar` for several seeds in one call, `getPopularity` in one POST), `shared/user-agent.ts`, `pnpm record:musicbrainz` / `record:listenbrainz`. Error logging moves to phase 2 with the budgets.
 2. **Budgets and error logging** ✅ 2026-12-02: `budgetedMusicbrainzFetch` and `budgetedListenbrainzFetch` (60 requests a minute each, site-wide) in `external-budget.ts`, passed to the clients as their `fetch`, so every batch and retry is charged; a MusicBrainz 503 is retried once after a second, resending only that request; `logIfUpstreamFailure` logs the upstream's error before the routes answer 502 (already used for Last.fm); the MusicBrainz client keeps MusicBrainz's own error text.
-3. **Schema migration** and cache modules on MBIDs. Existing Last.fm-derived rows expire on their own (decision 3).
-4. **Recommendations v3**: merge, popularity re-rank, track choice via iTunes. ✎ the iTunes track filter.
+3. **Schema migration** and cache modules on MBIDs ✅ 2026-12-02: `mb_artists` and `mb_artist_similar` (migration 0008); `server/cache/artists.ts` with `getArtistsByMbid` (one MusicBrainz call for every stale artist), `getSimilarArtists` (one ListenBrainz call for every stale seed) and `getListeners` (one ListenBrainz call, one SQL update). `scaleScores` scales each similar list. Type-ahead (`known-artists.ts`) moves to `mb_artists` in phase 5.
+4. **Recommendations v3**: merge, popularity re-rank, track choice via iTunes. Also batch `getSimilarArtists`' writes (phase 3 review P1: 4 statements per stale seed; keep the lock order fixed when batching) and measure the Recommend path.
 5. **Seeds by MBID**: type-ahead with disambiguation, URL handling.
 6. **Blind test control and By vibe tools** on the new sources.
-7. **Copy, attribution, README, SPEC, ai-log; E2E fixtures re-recorded**.
+7. **Final cleanup, once every use of Last.fm is replaced** (the user asked for this to be done last, 2026-12-02):
+   - **Docs**: README (features, "How I built it", and the flow diagram), SPEC, CLAUDE.md (commands such as `pnpm record:lastfm`), `docs/diagrams/architecture.html`, `docs/concepts.md` where it describes Last.fm as current, site copy, og copy and attribution (MusicBrainz and ListenBrainz credit in the footer). `docs/ai-log.md` keeps its history.
+   - **Remove Last.fm code**: `server/lastfm/` (client, schemas, fixtures), `server/cache/lastfm.ts`, `withLastfmBudget`, Last.fm in `server/services/clients.ts`, `upstream-error.ts` and `rate-limit.ts` comments, `scripts/record-lastfm-fixtures.ts` and its `package.json` script, `LASTFM_API_KEY` in `server/utils/env.ts`, `.env.example` and `.github/workflows/smoke.yml` (and the Vercel env var, by the user), Last.fm stubs in `tests/e2e/outside-world.ts`. Check with `grep -rni "lastfm\|last\.fm"` that only the decision log and this plan still mention it.
+   - E2E fixtures re-recorded.
 8. **/review-panel** (security-abuse for the new clients and budgets, eval-integrity for the control group, performance for the call budget), then deploy and the smoke run.
 
 ## Decisions (2026-12-02)
@@ -95,3 +98,4 @@ Each phase is TDD and ends green; exercises marked ✎ fit the 30-minute format.
 3. **Last.fm data already in production**: let it expire within 30 days rather than delete it. So the migration must keep old rows readable: rows without an MBID or MusicBrainz data count as stale and are refetched from the new sources, and the schema change can't assume every `artists` row has an MBID.
 4. **Track choice**: iTunes' own ordering with the feature/remix/live filter; no ListenBrainz token for now.
 5. **Blind test history**: v2 rounds stay as they are; v3 starts at zero (`/stats` separates versions).
+6. **Schema** (phase 3): new tables keyed by MBID beside the Last.fm ones, not the existing tables changed in place. v2 keeps working and every phase stays green; new rows always have an MBID, so no "row without an MBID" handling; decision 3 still holds, since v3 never reads the old rows and phase 7 drops them long after they expire.

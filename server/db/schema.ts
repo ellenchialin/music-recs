@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { POPULARITY_SETTINGS } from "../../shared/types/popularity";
-import { bigint, boolean, check, integer, pgTable, primaryKey, real, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, index, integer, pgTable, primaryKey, real, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
@@ -73,6 +73,50 @@ export const tagCharts = pgTable("tag_charts", {
   artists: text("artists").array().notNull(),
   fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
 });
+
+// Artists from MusicBrainz and ListenBrainz, keyed by MBID: names are ambiguous (two Steve Lacys),
+// MBIDs aren't. Replaces `artists` once v3 ships; the Last.fm tables stay for v2 until then.
+// Rows also come from similar lists, with only name and disambiguation, so each source has its own
+// fetched-at (null = never fetched)
+export const mbArtists = pgTable(
+  "mb_artists",
+  {
+    mbid: uuid("mbid").primaryKey(),
+    name: text("name").notNull(),
+    // For type-ahead from our own table; not unique
+    nameNorm: text("name_norm").notNull(),
+    // MusicBrainz's line telling same-name artists apart ("US jazz saxophonist")
+    disambiguation: text("disambiguation"),
+    // MusicBrainz community tags, most votes first
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    infoFetchedAt: timestamp("info_fetched_at", { withTimezone: true }),
+    // ListenBrainz's count of users who listened
+    listeners: integer("listeners"),
+    listenersFetchedAt: timestamp("listeners_fetched_at", { withTimezone: true }),
+    similarFetchedAt: timestamp("similar_fetched_at", { withTimezone: true }),
+  },
+  (t) => [index("mb_artists_name_norm").on(t.nameNorm), check("mb_artists_listeners_non_negative", sql`${t.listeners} >= 0`)],
+);
+
+// An artist's ListenBrainz similar list, replaced as a whole when stale. Both sides are rows in
+// mb_artists, so names come from there
+export const mbArtistSimilar = pgTable(
+  "mb_artist_similar",
+  {
+    artistMbid: uuid("artist_mbid")
+      .notNull()
+      .references(() => mbArtists.mbid, { onDelete: "cascade" }),
+    similarMbid: uuid("similar_mbid")
+      .notNull()
+      .references(() => mbArtists.mbid, { onDelete: "cascade" }),
+    // ListenBrainz's score scaled per list: the best match is 1
+    match: real("match").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.artistMbid, t.similarMbid] }),
+    check("mb_artist_similar_match_range", sql`${t.match} between 0 and 1`),
+  ],
+);
 
 // Rate-limit counts, one row per key ("api:ip hash") per window. In Postgres because serverless
 // instances don't share memory. Only salted IP hashes are stored
