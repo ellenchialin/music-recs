@@ -45,7 +45,7 @@ export function useCardPreviews() {
         settle();
       });
     } catch {
-      // Includes 429 (after $fetch's own retry) and a dropped connection; handled below
+      // Includes 429 and a dropped connection; handled below
     } finally {
       // Anything the stream didn't deliver becomes an error, so its card offers Retry
       for (const id of wanted) {

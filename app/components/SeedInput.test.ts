@@ -33,7 +33,7 @@ registerEndpoint("/api/artists/search", async (event) => {
 });
 
 // Fake instant search over names we already know: only "tame…" and "pon…" match.
-// knownFailures[q] requests for q fail first; $fetch retries a 429 once, so a visible failure takes two
+// knownFailures[q] requests for q fail first
 const known: string[] = [];
 let knownFailures: Record<string, number> = {};
 registerEndpoint("/api/artists/known", (event) => {
@@ -178,6 +178,7 @@ describe("SeedInput", () => {
     const { wrapper, input, store } = await mountInput();
     await input.setValue("busy signal");
     await vi.waitFor(() => expect(wrapper.text()).toContain("Too many searches"), { timeout: 2000 });
+    expect(searched.filter((q) => q === "busy signal")).toHaveLength(1);
     await input.trigger("keydown", { key: "Enter" });
     expect(store.seeds).toEqual([]);
   });
@@ -290,7 +291,7 @@ describe("SeedInput", () => {
 
   // A failed instant search isn't remembered as "nothing": the MusicBrainz step asks again
   it("still finds names we know when the first instant search fails", async () => {
-    knownFailures = { pon: 2 };
+    knownFailures = { pon: 1 };
     const { wrapper } = await mountInput();
     await typeAndWaitForOptions(wrapper, "pon");
     expect(wrapper.findAll('[role="option"]').map((o) => o.text())).toContain("Pond");

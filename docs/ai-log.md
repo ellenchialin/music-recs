@@ -774,3 +774,15 @@ The server-side search cache lives in each Vercel instance's memory, so it rarel
 | 2 | How the branch reaches `main` | Fast-forward push, as before, or a PR so CI runs on GitHub first | PR (my pick): ellenchialin/music-recs#1, merged as 5e3c756 | I ran migrations 0008–0012 on Neon by hand just before |
 | 3 | The first smoke run after the deploy failed on desktop: whole flow 10.76 s (poor > 10 s), records → first preview 2.33 s | It ran on empty `mb_*` tables, so every lookup was cold; rerun to tell a cold start from a slow site | Reran it (workflow_dispatch): passed on both, first preview 0.01–0.03 s, whole flow 5.07 s desktop and 7.07 s phone (needs improvement, not poor) | Only the first visitor after a deploy with empty tables pays the cold path. That cold path is P1 from the phase 7 review (tags before the link lookups), still a follow-up |
 
+## 2026-12-02 · Requests sent twice after a 429
+
+On the live site a list that hit a rate limit showed `search` and `recommendations` twice each in the network log, both 429.
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Why twice | ofetch (behind Nuxt's `$fetch` and `useFetch`) retries a failed GET once, immediately, for 408, 409, 425, 429 and 5xx | — | Retrying a 429 at once can only fail again, and it uses up the visitor's limit twice as fast |
+| 2 | Fix | `useApiFetch` turns retry off (client and SSR), and every GET to our API goes through it (type-ahead, Taste Check stats); `/stats` passes `retry: 0` to `useFetch` | Adopted | Each failure already has its own Try again. The server retries MusicBrainz's 503 itself, so a client retry would only spend more of the budget. Tests: one request per 429 on the recommendations page and in the type-ahead |
+| 3 | Why the 429 at all | Most likely MusicBrainz's per-visitor allowance (15 a minute): right after the deploy the `mb_*` tables were empty, so one page's previews cost a link lookup per record, and the next search and list went over | Open question for the user | Fades as the cache fills; changing the allowance is a cost and abuse decision |
+
+Review (/review-panel with security-abuse, eval-integrity, performance, a11y): nothing proven, so no judge. security-abuse also noted that `/api/reasons` is a GET, so before this change a failed reasons stream could have been asked for twice (a second LLM call); it now goes out once. Unproven trade-off (performance): a passing 5xx on a GET now needs the visitor's Try again instead of a silent retry.
+

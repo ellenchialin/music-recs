@@ -17,7 +17,8 @@ import { describeOverall } from '~/utils/taste-check-copy'
 
 const route = useRoute()
 const from = computed(() => parseRecommendationsQuery(route.query))
-const { data, error } = await useFetch<StatsResult>('/api/stats')
+// No automatic retry, as in useApiFetch
+const { data, error } = await useFetch<StatsResult>('/api/stats', { retry: 0 })
 
 const latest = computed(() => data.value?.versions.at(-1) ?? null)
 const settings = computed(() => data.value?.settings ?? [])

@@ -17,6 +17,7 @@ const MAX_SUGGESTIONS = 8;
 const keyOf = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
 
 export function useArtistSearch(query: Ref<string>) {
+  const api = useApiFetch();
   const key = computed(() => keyOf(query.value));
   const shown = ref<Suggestion[]>([]);
   const dismissed = ref(false);
@@ -33,7 +34,7 @@ export function useArtistSearch(query: Ref<string>) {
   function known(k: string) {
     let request = knownRequests.get(k);
     if (!request) {
-      request = $fetch<Suggestion[]>("/api/artists/known", { query: { q: k } }).catch(() => {
+      request = api<Suggestion[]>("/api/artists/known", { query: { q: k } }).catch(() => {
         knownRequests.delete(k);
         return null;
       });
@@ -59,7 +60,7 @@ export function useArtistSearch(query: Ref<string>) {
     try {
       const [found, fromMusicbrainz] = await Promise.all([
         known(k),
-        $fetch<Suggestion[]>("/api/artists/search", { query: { q: k } }),
+        api<Suggestion[]>("/api/artists/search", { query: { q: k } }),
       ]);
       const answer = mergeSuggestions(found ?? [], fromMusicbrainz, MAX_SUGGESTIONS);
       // Without our own matches it's incomplete: ask again next time this text comes back

@@ -26,6 +26,7 @@ const route = useRoute()
 const query = computed(() => parseRecommendationsQuery(route.query))
 const unresolved = computed(() => query.value?.seeds.find((s) => !s.mbid) ?? null)
 const player = usePreviewPlayer()
+const api = useApiFetch()
 
 const phase = ref<'intro' | 'starting' | 'rating' | 'revealing' | 'revealed'>(
   'intro'
@@ -96,7 +97,7 @@ async function reveal() {
 
 async function loadStats() {
   try {
-    const result = await $fetch<StatsResult>('/api/stats')
+    const result = await api<StatsResult>('/api/stats')
     stats.value = result.versions.at(-1) ?? null
   } catch {
     stats.value = null

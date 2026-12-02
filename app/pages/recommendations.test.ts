@@ -377,6 +377,8 @@ describe("recommendations page", () => {
     const page = await open(SEEDS);
     await vi.waitFor(() => expect(page.text()).toContain("Too many requests"));
     expect(page.text()).not.toContain("Music data is unavailable");
+    // Asking again at once would only spend the visitor's limit
+    expect(requests).toHaveLength(1);
 
     throttled = false;
     await page.findAll("button").find((b) => b.text() === "Try again")!.trigger("click");
