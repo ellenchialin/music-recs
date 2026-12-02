@@ -1,0 +1,75 @@
+import { USER_AGENT } from "../../shared/user-agent";
+import { artistSearchResponse, type MusicbrainzArtist } from "./schemas";
+
+const SEARCH_URL = "https://musicbrainz.org/ws/2/artist";
+// Below this, matches are word overlaps ("no such artist" finds "No Doubt"), not the artist typed
+const MIN_SCORE = 80;
+// Placeholders MusicBrainz credits releases to; never a real artist to recommend. Others in brackets
+// ("[unknown]", "[traditional]") are caught by name
+const SPECIAL_PURPOSE = new Set([
+  "89ad4ac3-39f7-470e-963a-56509c546377", // Various Artists
+  "eec63d3c-3b81-4ad4-b1e4-7c147d4d2b61", // [no artist]
+]);
+const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export class MusicbrainzError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "MusicbrainzError";
+  }
+}
+
+// The search takes Lucene syntax. A visitor's words are searched as plain text: special characters
+// are escaped and AND/OR/NOT lowercased, so "arid:…" or "*" can't widen or change the query
+export function escapeLucene(text: string): string {
+  return text.replace(/[+\-&|!(){}[\]^"~*?:\\/]/g, "\\$&").replace(/\b(AND|OR|NOT)\b/g, (op) => op.toLowerCase());
+}
+
+const isRealArtist = (a: MusicbrainzArtist) => !SPECIAL_PURPOSE.has(a.mbid) && !/^\[.*\]$/.test(a.name);
+
+type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
+export function createMusicbrainzClient({ fetch = globalThis.fetch }: { fetch?: Fetch } = {}) {
+  async function search(label: string, query: string, limit: number): Promise<MusicbrainzArtist[]> {
+    const url = new URL(SEARCH_URL);
+    url.search = new URLSearchParams({ query, limit: String(limit), fmt: "json" }).toString();
+    const res = await fetch(url, { headers: { "user-agent": USER_AGENT } });
+    // Over the rate limit MusicBrainz answers 503 with an HTML page
+    if (!res.ok) throw new MusicbrainzError(`${label}: HTTP ${res.status}`, res.status);
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      throw new MusicbrainzError(`${label}: HTTP ${res.status}, response is not JSON`, res.status);
+    }
+    return artistSearchResponse.parse(body).filter(isRealArtist);
+  }
+
+  return {
+    // Free-text search over names and aliases ("sunset rollercoaster" finds 落日飛車). Ranked by text
+    // match, not popularity
+    async searchArtists(text: string, { limit = 10 } = {}) {
+      if (!text.trim()) return [];
+      const artists = await search("artist search", escapeLucene(text.trim()), limit);
+      return artists.filter((a) => a.score >= MIN_SCORE).map(({ tags: _tags, ...a }) => a);
+    },
+
+    // Several artists by MBID in one call, with their tags
+    async getArtists(mbids: string[]): Promise<Map<string, MusicbrainzArtist>> {
+      const valid = [...new Set(mbids)].filter((m) => MBID.test(m));
+      if (valid.length === 0) return new Map();
+      const artists = await search("artist lookup", valid.map((m) => `arid:${m}`).join(" OR "), valid.length);
+      return new Map(artists.map((a) => [a.mbid, a]));
+    },
+
+    // Artists carrying a tag, ranked by how well the tag matches, not by popularity
+    async searchByTag(tag: string, { limit = 50 } = {}) {
+      return search("tag search", `tag:"${escapeLucene(tag)}"`, limit);
+    },
+  };
+}
+
+export type MusicbrainzClient = ReturnType<typeof createMusicbrainzClient>;

@@ -1,0 +1,1805 @@
+{
+  "status": 200,
+  "body": [
+    {
+      "artist_mbid": "90c07789-6d90-4b86-9780-0a954cc4469c",
+      "name": "Moses Boyd",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 376,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "2c36f2f7-c762-44f9-bb7d-139ad93ceae9",
+      "name": "Theon Cross",
+      "comment": "UK tubist / trombonist",
+      "type": "Person",
+      "gender": "Male",
+      "score": 297,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "7f28f2b1-738b-41da-b168-9704dba00605",
+      "name": "Joe Armon‐Jones",
+      "comment": "UK jazz pianist and producer",
+      "type": "Person",
+      "gender": "Male",
+      "score": 269,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "d51acca9-a88b-4f5c-a2fe-f069de70ca1d",
+      "name": "Ezra Collective",
+      "comment": "jazz fusion group",
+      "type": "Group",
+      "gender": null,
+      "score": 253,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "2650f0e7-3879-4b2c-8908-d025113cbece",
+      "name": "Kokoroko",
+      "comment": "UK jazz ensemble",
+      "type": "Group",
+      "gender": null,
+      "score": 212,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "cd47fda0-2d9d-424b-9d7d-e923d4f865be",
+      "name": "La Perla",
+      "comment": "Bogotá",
+      "type": "Group",
+      "gender": null,
+      "score": 207,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "f5b41828-248a-449d-95b8-fff92db97629",
+      "name": "Alfa Mist",
+      "comment": "UK musician/producer/songwriter/MC",
+      "type": "Person",
+      "gender": "Male",
+      "score": 203,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "49fa1aec-c7ce-493a-8789-95ebf8d92c64",
+      "name": "Akenya",
+      "comment": "",
+      "type": "Person",
+      "gender": "Female",
+      "score": 173,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "09eb1ddf-a67d-4b8d-8e47-1741fc9e31a8",
+      "name": "Maisha",
+      "comment": "spiritual jazz led by Jake Long",
+      "type": "Group",
+      "gender": null,
+      "score": 163,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "bfb336a7-1c03-48b1-975c-3d37c7488724",
+      "name": "Ms MAURICE",
+      "comment": "",
+      "type": "Person",
+      "gender": "Female",
+      "score": 161,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "9fef8897-8e04-455c-9ac4-cb4c0f855dc5",
+      "name": "Obongjayar",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 160,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "5b0f26cc-1203-49d8-abe2-90bec87a2e71",
+      "name": "Shabaka Hutchings",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 156,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "2b82372f-8c85-4b47-a9fc-36fe4d4df5b4",
+      "name": "The Comet Is Coming",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 148,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "3f2f3065-ff80-4047-8d0c-713fc5b53f28",
+      "name": "TriForce",
+      "comment": "jazz band",
+      "type": "Group",
+      "gender": null,
+      "score": 144,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "59476fae-d0c9-4ebd-b03c-c38b19b30dff",
+      "name": "Makaya McCraven",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 140,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "b328de0e-ee48-4d74-9d36-7c7ee16ffc69",
+      "name": "GoGo Penguin",
+      "comment": "UK jazz trio",
+      "type": "Group",
+      "gender": null,
+      "score": 129,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "5fd9d175-1fed-45e5-a2b4-e4e727f34d8b",
+      "name": "Mammal Hands",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 126,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "fee950a2-e68c-4e76-b1ae-ff6efdf68b11",
+      "name": "Sons of Kemet",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 122,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "fe5e321e-cbea-4b2d-8bfa-9c9074bed66d",
+      "name": "Kamaal Williams",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 120,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "0e6e5a3e-b5cb-45ff-97f4-c23c88efc563",
+      "name": "Portico Quartet",
+      "comment": "instrumental band from London",
+      "type": "Group",
+      "gender": null,
+      "score": 117,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "c7a3e868-c6d8-4512-a5ef-f6cbe42899b0",
+      "name": "Kamasi Washington",
+      "comment": "US jazz saxophonist",
+      "type": "Person",
+      "gender": "Male",
+      "score": 116,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "17db1c4f-aca9-4d7b-8bc1-b5ca1e2d2a0c",
+      "name": "Poppy Ajudha",
+      "comment": "",
+      "type": "Person",
+      "gender": "Female",
+      "score": 116,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "72fd7688-8394-43b6-8f41-278657648a45",
+      "name": "Yussef Kamaal",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 102,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "aea4c9b9-9f8d-49dc-b2ca-57d6f26e8634",
+      "name": "Khruangbin",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 537,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "1dc143d2-9eed-42a0-bcaf-903494079d78",
+      "name": "Blue Lab Beats",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 81,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "6d75cf4b-82b5-4fbe-a09a-5963af6d7576",
+      "name": "Takuya Kuroda",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 74,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "812c46e5-3d65-4e80-ada8-269450c5621b",
+      "name": "Jordan Rakei",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 69,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "53ebc04d-5bbd-4c4b-a0f8-5a1127f708fd",
+      "name": "Mansur Brown",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 69,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "b191a9d7-9f6b-4fc8-a097-488cf79d0242",
+      "name": "Matthew Halsall",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 66,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "cb6a2b95-d8da-4fc4-9744-feba14eb0c9f",
+      "name": "Ill Considered",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 65,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "451919df-764c-40cf-9aa2-fcafe599d869",
+      "name": "Yazmin Lacey",
+      "comment": "",
+      "type": "Person",
+      "gender": "Female",
+      "score": 65,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "9c757ca6-7739-4962-9294-b5a41c653c51",
+      "name": "Emma‐Jean Thackray",
+      "comment": "",
+      "type": "Person",
+      "gender": "Female",
+      "score": 64,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "fc3e8983-1f51-4c80-b2b5-146bf2162dc2",
+      "name": "Tom Misch",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 432,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "28c4b85c-113b-4871-95ad-52ebc9704bd0",
+      "name": "Oscar Jerome",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 64,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "7b92d983-b5ac-4a5a-abda-367cecc33b44",
+      "name": "Nérija",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 60,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "67b47219-58b2-4a22-893c-58b449f5219c",
+      "name": "Yazz Ahmed",
+      "comment": "",
+      "type": "Person",
+      "gender": "Female",
+      "score": 60,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "2bf68df0-da0d-40db-a669-e070203aaf56",
+      "name": "Shabaka and the Ancestors",
+      "comment": "UK jazz group",
+      "type": "Group",
+      "gender": null,
+      "score": 58,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "1f77d0b8-fe0d-492e-bf6c-50aa845c8e2d",
+      "name": "Kaya Thomas‐Dyke",
+      "comment": "bassist",
+      "type": "Person",
+      "gender": null,
+      "score": 55,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "b70eaadc-6105-4c94-b298-5aadb7d3b89e",
+      "name": "Vels Trio",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 53,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "29b9d080-7de7-4608-8a50-57274a611bdd",
+      "name": "Chief Xian aTunde Adjuah",
+      "comment": "US jazz musician",
+      "type": "Person",
+      "gender": "Male",
+      "score": 50,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "fc7376fe-1a6f-4414-b4a7-83f50ed59c92",
+      "name": "Flying Lotus",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 48,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "30e659f6-fc6d-4f86-96a5-650de1997e2f",
+      "name": "Tenderlonious",
+      "comment": "UK electronic musician & founder of label 22a",
+      "type": "Person",
+      "gender": "Male",
+      "score": 45,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "7c86ac0b-81af-42fb-b49a-28d3eee4663c",
+      "name": "Greg Foat",
+      "comment": "UK jazz pianist aka Foat",
+      "type": "Person",
+      "gender": "Male",
+      "score": 44,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "673647b3-723a-49d0-af81-921f3972ee77",
+      "name": "Ruby Rushton",
+      "comment": "London-based jazz outfit",
+      "type": "Group",
+      "gender": null,
+      "score": 43,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "c0937ba4-6869-456b-afd0-10335ae50245",
+      "name": "Butcher Brown",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 43,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "f22942a1-6f70-4f48-866e-238cb2308fbd",
+      "name": "Aphex Twin",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 382,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d",
+      "name": "The Beatles",
+      "comment": "UK rock band, “The Fab Four”",
+      "type": "Group",
+      "gender": null,
+      "score": 402,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+      "name": "Radiohead",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 638,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "561d854a-6a28-4aa7-8c99-323e6ce46c2a",
+      "name": "Miles Davis",
+      "comment": "jazz trumpeter, bandleader, songwriter",
+      "type": "Person",
+      "gender": "Male",
+      "score": 40,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "754294d5-d7d2-4ea2-8184-1dcaaf55a56f",
+      "name": "BADBADNOTGOOD",
+      "comment": "Canadian instrumental band",
+      "type": "Group",
+      "gender": null,
+      "score": 39,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "9e1f254f-6c53-4e81-ab52-1011c95fcd70",
+      "name": "Melt Yourself Down",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 39,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "5441c29d-3602-4898-b1a1-b77fa23b8e50",
+      "name": "David Bowie",
+      "comment": "English singer‐songwriter",
+      "type": "Person",
+      "gender": "Male",
+      "score": 39,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "642a93c2-6e3f-4eb7-b3cf-4a877e45c0b2",
+      "name": "Asheber",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 39,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "a9ee533f-8871-4f62-a6bb-91eb264abc90",
+      "name": "Fiona Apple",
+      "comment": "singer-songwriter and pianist",
+      "type": "Person",
+      "gender": "Female",
+      "score": 38,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "8dc08b1f-e393-4f85-a5dd-300f7693a8b8",
+      "name": "James Blake",
+      "comment": "English singer and producer",
+      "type": "Person",
+      "gender": "Male",
+      "score": 793,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "fe85367e-4036-43c1-874b-b91af81cb4f3",
+      "name": "Snarky Puppy",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 37,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "96855c21-b832-4366-ba12-0d2330c36a86",
+      "name": "Phoebe Bridgers",
+      "comment": "",
+      "type": "Person",
+      "gender": "Female",
+      "score": 37,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "ea524cc6-191a-4c05-ab88-3bb5c0880ca5",
+      "name": "Tony Allen",
+      "comment": "Nigerian-born drummer and composer",
+      "type": "Person",
+      "gender": "Male",
+      "score": 36,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "d62614aa-ef2c-44cd-8a7b-91292755a1d0",
+      "name": "Jorja Smith",
+      "comment": "",
+      "type": "Person",
+      "gender": "Female",
+      "score": 36,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "fa97dd36-1b82-43d7-a6e4-2adeafd59cef",
+      "name": "Fleet Foxes",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 35,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "437a0e49-c6ae-42f6-a6c1-84f25ed366bc",
+      "name": "Bon Iver",
+      "comment": "US indie folk band",
+      "type": "Group",
+      "gender": null,
+      "score": 35,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "b071f9fa-14b0-4217-8e97-eb41da73f598",
+      "name": "The Rolling Stones",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 35,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "b7723b3f-9a35-438d-bc42-8ad8b5e027ae",
+      "name": "Brad Mehldau",
+      "comment": "American jazz pianist, composer, and arranger",
+      "type": "Person",
+      "gender": "Male",
+      "score": 35,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "d02dd67e-f655-4600-bc47-f789f59e7367",
+      "name": "Anderson .Paak",
+      "comment": "American rapper and producer",
+      "type": "Person",
+      "gender": "Male",
+      "score": 451,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "af37c51c-0790-4a29-b995-456f98a6b8c9",
+      "name": "Vampire Weekend",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 606,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "be809d9a-5841-4733-ad12-979ad6047a22",
+      "name": "Surprise Chef",
+      "comment": "Australian jazz band from Melbourne",
+      "type": "Group",
+      "gender": null,
+      "score": 34,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "4d54e19b-f78d-4d2b-bdcd-a8d0348d6e6f",
+      "name": "Brian Blade",
+      "comment": "US jazz drummer, composer, and session musician",
+      "type": "Person",
+      "gender": "Male",
+      "score": 34,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "9a709693-b4f8-4da9-8cc1-038c911a61be",
+      "name": "Bonobo",
+      "comment": "UK electronic artist Simon Green",
+      "type": "Person",
+      "gender": "Male",
+      "score": 516,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "e2305342-0bde-4a2c-aed0-4b88694834de",
+      "name": "Unknown Mortal Orchestra",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 699,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "e2e92ee3-c5b5-404f-86fe-31e3acac1f1b",
+      "name": "Harvey Sutherland",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 33,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "ea9078ef-20ca-4506-81ea-2ae5fe3a42e8",
+      "name": "Madlib",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 32,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "a21318db-f228-4a4d-8bce-6947a62985a5",
+      "name": "Bill Frisell",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 32,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "763cb144-afdb-471e-bd86-d4f5b9b58641",
+      "name": "Adrianne Lenker",
+      "comment": "",
+      "type": "Person",
+      "gender": "Female",
+      "score": 32,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "7a2533c3-790e-4828-9b30-ca5467c609c5",
+      "name": "Kae Tempest",
+      "comment": "",
+      "type": "Person",
+      "gender": "Non-binary",
+      "score": 32,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "63aa26c3-d59b-4da4-84ac-716b54f1ef4d",
+      "name": "Tame Impala",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 31,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "4c1d0414-f5d7-4882-92fc-ba2421b82d40",
+      "name": "Alabaster dePlume",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 31,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "6e8f82ea-9e6d-4fdd-9b32-32feef13186b",
+      "name": "Robert Glasper",
+      "comment": "piano",
+      "type": "Person",
+      "gender": "Male",
+      "score": 31,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "b625448e-bf4a-41c3-a421-72ad46cdb831",
+      "name": "John Coltrane",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 31,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "a48376a0-18a4-4ce4-b3fa-fbacc65ca272",
+      "name": "United Vibrations",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 30,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "664c3e0e-42d8-48c1-b209-1efca19c0325",
+      "name": "The National",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 30,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "f28865c0-f071-4919-9c8a-3801c552fb06",
+      "name": "Richie Seivwright",
+      "comment": "British trombonist",
+      "type": "Person",
+      "gender": "Female",
+      "score": 30,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "17313a0f-75f3-4c72-bcd0-31972147e0f6",
+      "name": "Laura Misch",
+      "comment": "",
+      "type": "Person",
+      "gender": "Female",
+      "score": 30,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "6e8e3717-a62d-4a3f-886d-6a4e82507930",
+      "name": "Arlo Parks",
+      "comment": "Alternative R&B artist",
+      "type": "Person",
+      "gender": "Female",
+      "score": 30,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "a10a337d-5790-467c-a3ad-ba11ba6daf98",
+      "name": "Braxton Cook",
+      "comment": "US saxophonist",
+      "type": "Person",
+      "gender": "Male",
+      "score": 29,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "f181961b-20f7-459e-89de-920ef03c7ed0",
+      "name": "The Strokes",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 585,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "4894f8eb-be75-4bd5-a3a3-7c20894439f9",
+      "name": "Jeff Parker",
+      "comment": "US jazz and rock guitarist, member of Tortoise",
+      "type": "Person",
+      "gender": "Male",
+      "score": 29,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "5a2e9cd3-010a-4aae-9f83-629253284202",
+      "name": "Sharon Van Etten",
+      "comment": "US singer‐songwriter",
+      "type": "Person",
+      "gender": "Female",
+      "score": 29,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "6d09039b-3e1f-49ef-b8e3-b8b7267a8578",
+      "name": "Joel Ross",
+      "comment": "US vibraphonist",
+      "type": "Person",
+      "gender": "Male",
+      "score": 29,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "6ce5eca0-4ad6-49e0-a5ab-e11482d85324",
+      "name": "Sudan Archives",
+      "comment": "",
+      "type": "Person",
+      "gender": "Female",
+      "score": 28,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "9f81247f-7f57-42f3-a8ba-75bef554e591",
+      "name": "Big Thief",
+      "comment": "US indie folk band",
+      "type": "Group",
+      "gender": null,
+      "score": 28,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "f58384a4-2ad2-4f24-89c5-c7b74ae1cce7",
+      "name": "King Gizzard & the Lizard Wizard",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 28,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "c4ff10e0-ae5a-467d-a409-6e0b4bf241eb",
+      "name": "Perfume Genius",
+      "comment": "US singer-songwriter Mike Hadreas",
+      "type": "Person",
+      "gender": "Male",
+      "score": 28,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "69158f97-4c07-4c4e-baf8-4e4ab1ed666e",
+      "name": "Boards of Canada",
+      "comment": "Scottish electronic duo",
+      "type": "Group",
+      "gender": null,
+      "score": 27,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "3fc0070f-6b5b-4fc3-b5d3-afc87c80354a",
+      "name": "Joshua Idehen",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 27,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "ea7a9629-8051-4292-a239-e2890b80f832",
+      "name": "Fazer",
+      "comment": "German jazz band",
+      "type": "Group",
+      "gender": null,
+      "score": 27,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "eed37141-af0b-45b1-ab26-f018f3962b67",
+      "name": "Nate Smith",
+      "comment": "USA jazz drummer/R&B, soul & funk producer/songwriter",
+      "type": "Person",
+      "gender": "Male",
+      "score": 27,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "9efaf639-6332-44b8-94ae-c25896320ca7",
+      "name": "Protomartyr",
+      "comment": "US post punk band",
+      "type": "Group",
+      "gender": null,
+      "score": 27,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "72c536dc-7137-4477-a521-567eeb840fa8",
+      "name": "Bob Dylan",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 27,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "66fc5bf8-daa4-4241-b378-9bc9077939d2",
+      "name": "Tool",
+      "comment": "American rock band",
+      "type": "Group",
+      "gender": null,
+      "score": 26,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "2c7bc024-3d96-4051-b0ec-b65229df1419",
+      "name": "Theo Croker",
+      "comment": "US jazz trumpeter, composer, producer and vocalist",
+      "type": "Person",
+      "gender": "Male",
+      "score": 26,
+      "reference_mbid": "42dd1862-7255-47ed-8584-651abce3bf53"
+    },
+    {
+      "artist_mbid": "fc7bbf00-fbaa-4736-986b-b3ac0266ca9b",
+      "name": "alt‐J",
+      "comment": "English indie‐rock band",
+      "type": "Group",
+      "gender": null,
+      "score": 1242,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "20395131-fbde-43ce-b141-b700cfdae99c",
+      "name": "Glass Animals",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 1162,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "ada7a83c-e3e1-40f1-93f9-3e73dbc9298a",
+      "name": "Arctic Monkeys",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 925,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "a21b2652-62ed-4767-a3d2-0aa802abf080",
+      "name": "Chet Faker",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 924,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "c8a9ae11-63bf-409b-8bf3-a96b3712a2ff",
+      "name": "Little Dragon",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 899,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "c5c2ea1c-4bde-4f4d-bd0b-47b200bf99d6",
+      "name": "The xx",
+      "comment": "UK indie/dream pop trio",
+      "type": "Group",
+      "gender": null,
+      "score": 890,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "735e3514-a8ae-401f-af3b-6300df1b8d2c",
+      "name": "Caribou",
+      "comment": "electronic act from Dan Snaith",
+      "type": "Person",
+      "gender": "Male",
+      "score": 837,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "5318e774-f5b6-4ee0-82cb-4dcf398c3ff8",
+      "name": "Parcels",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 800,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "6a93afbb-257f-4166-b389-9f2a1e5c5df8",
+      "name": "CHVRCHES",
+      "comment": "Glaswegian electronic pop trio",
+      "type": "Group",
+      "gender": null,
+      "score": 798,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "8dc08b1f-e393-4f85-a5dd-300f7693a8b8",
+      "name": "James Blake",
+      "comment": "English singer and producer",
+      "type": "Person",
+      "gender": "Male",
+      "score": 793,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "93eb7110-0bc9-4d3f-816b-4b52ef982ec8",
+      "name": "Metronomy",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 793,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "e21857d5-3256-4547-afb3-4b6ded592596",
+      "name": "Gorillaz",
+      "comment": "virtual band",
+      "type": "Group",
+      "gender": null,
+      "score": 763,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "e0e1a584-dd0a-4bd1-88d1-c4c62895039d",
+      "name": "Foster the People",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 749,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "8014af67-1b04-4123-8b02-6ca85840c514",
+      "name": "SOHN",
+      "comment": "London-born and Vienna-based musician",
+      "type": "Person",
+      "gender": "Male",
+      "score": 731,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "c485632c-b784-4ee9-8ea1-c5fb365681fc",
+      "name": "MGMT",
+      "comment": "US pop rock group",
+      "type": "Group",
+      "gender": null,
+      "score": 730,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "e2305342-0bde-4a2c-aed0-4b88694834de",
+      "name": "Unknown Mortal Orchestra",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 699,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "ae65c507-d9a0-4d42-9a6c-2b1f82158b9f",
+      "name": "Disclosure",
+      "comment": "UK electronic duo Guy & Howard Lawrence",
+      "type": "Group",
+      "gender": null,
+      "score": 697,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "faa28a33-5470-4b90-90c3-e71955d93a44",
+      "name": "BANKS",
+      "comment": "US singer/songwriter Jillian Banks",
+      "type": "Person",
+      "gender": "Female",
+      "score": 697,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "d15721d8-56b4-453d-b506-fc915b14cba2",
+      "name": "The Black Keys",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 695,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "6f1de078-6684-4792-820d-2ffad64c15ed",
+      "name": "Two Door Cinema Club",
+      "comment": "Northern Irish rock band",
+      "type": "Group",
+      "gender": null,
+      "score": 672,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "7f2aa196-cfd4-4a3d-ace3-28b7b6a79af7",
+      "name": "SBTRKT",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 659,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "84825fb6-c98c-4b43-a184-c7f70619f355",
+      "name": "Roosevelt",
+      "comment": "German producer & DJ from Cologne",
+      "type": "Person",
+      "gender": "Male",
+      "score": 654,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "4dbe08c1-b40a-43b3-ab89-210000bd8ab2",
+      "name": "London Grammar",
+      "comment": "An English indie pop and electronic trio formed in Nottingham, England, in 2009.",
+      "type": "Group",
+      "gender": null,
+      "score": 647,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "aef06569-098f-4218-a577-b413944d9493",
+      "name": "HAIM",
+      "comment": "US pop‐rock trio",
+      "type": "Group",
+      "gender": null,
+      "score": 642,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+      "name": "Radiohead",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 638,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "d1515727-4a93-4c0d-88cb-d7a9fce01879",
+      "name": "Jamie xx",
+      "comment": "English DJ, record producer, and remixer",
+      "type": "Person",
+      "gender": "Male",
+      "score": 636,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "8d455809-96b3-4bb6-8829-ea4beb580d35",
+      "name": "Phoenix",
+      "comment": "French indie band",
+      "type": "Group",
+      "gender": null,
+      "score": 633,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "aa914efa-d6cb-4816-906f-8edafb08418e",
+      "name": "Rhye",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 615,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "af37c51c-0790-4a29-b995-456f98a6b8c9",
+      "name": "Vampire Weekend",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 606,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "74963434-dcb6-4b14-98cc-99873b06db66",
+      "name": "Future Islands",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 601,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "1e4e9db7-5068-4a9c-bdd0-5777e47172c8",
+      "name": "FKA twigs",
+      "comment": "British electro‐pop artist",
+      "type": "Person",
+      "gender": "Female",
+      "score": 599,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "f2492c31-54a8-4347-a1fc-f81f72873bbf",
+      "name": "Mac DeMarco",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 595,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "d8915e13-d67a-4aa0-9c0b-1f126af951af",
+      "name": "Hot Chip",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 591,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "f181961b-20f7-459e-89de-920ef03c7ed0",
+      "name": "The Strokes",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 585,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "8e494408-8620-4c6a-82c2-c2ca4a1e4f12",
+      "name": "Lorde",
+      "comment": "New Zealand singer‐songwriter",
+      "type": "Person",
+      "gender": "Female",
+      "score": 585,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "cc197bad-dc9c-440d-a5b5-d52ba2e14234",
+      "name": "Coldplay",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 581,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "dfe78af2-779e-4137-826a-3073a16e3278",
+      "name": "Phantogram",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 579,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "b7539c32-53e7-4908-bda3-81449c367da6",
+      "name": "Lana Del Rey",
+      "comment": "",
+      "type": "Person",
+      "gender": "Female",
+      "score": 570,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "7e5a2a59-6d9f-4a17-b7c2-e1eedb7bd222",
+      "name": "Grimes",
+      "comment": "Canadian singer and producer",
+      "type": "Person",
+      "gender": "Female",
+      "score": 556,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "95e1ead9-4d31-4808-a7ac-32c3614c116b",
+      "name": "The Killers",
+      "comment": "American rock band",
+      "type": "Group",
+      "gender": null,
+      "score": 542,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "35fd8d42-b4a6-4414-9827-8766bd0daa3c",
+      "name": "Flume",
+      "comment": "Australian DJ and producer",
+      "type": "Person",
+      "gender": "Male",
+      "score": 541,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "c4593b34-2a94-4e44-ae10-4a0f4c0b4da8",
+      "name": "Sylvan Esso",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 538,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "aea4c9b9-9f8d-49dc-b2ca-57d6f26e8634",
+      "name": "Khruangbin",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 537,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "6d7b7cd4-254b-4c25-83f6-dd20f98ceacd",
+      "name": "M83",
+      "comment": "French electronic/shoegaze group",
+      "type": "Group",
+      "gender": null,
+      "score": 533,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "3d254f1e-7d18-431b-baeb-68e57695dfdb",
+      "name": "Blood Orange",
+      "comment": "singer/songwriter Devonté Hynes",
+      "type": "Person",
+      "gender": "Male",
+      "score": 522,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "9a709693-b4f8-4da9-8cc1-038c911a61be",
+      "name": "Bonobo",
+      "comment": "UK electronic artist Simon Green",
+      "type": "Person",
+      "gender": "Male",
+      "score": 516,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "ac7e838c-3d95-47c2-92a9-81767ad7c217",
+      "name": "Empire of the Sun",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 510,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "860b2707-6153-4e3a-aa57-74d2b42c55b5",
+      "name": "Justice",
+      "comment": "French electro house, Gaspard Augé & Xavier de Rosnay",
+      "type": "Group",
+      "gender": null,
+      "score": 502,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "2e222fce-02ae-4221-b1c6-3c3242b423b6",
+      "name": "ODESZA",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 500,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "6d230d98-fb8d-4421-a6e8-daca4e55d53e",
+      "name": "Milky Chance",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 493,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+      "name": "The Weeknd",
+      "comment": "Canadian R&B singer",
+      "type": "Person",
+      "gender": "Male",
+      "score": 492,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "74a30f2a-dae6-4e99-8a75-cb0f93b31aa6",
+      "name": "Washed Out",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 477,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "cc7d4686-ea02-45fd-956e-94c1a322558c",
+      "name": "Lykke Li",
+      "comment": "",
+      "type": "Person",
+      "gender": "Female",
+      "score": 474,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "aa7a2827-f74b-473c-bd79-03d065835cf7",
+      "name": "Franz Ferdinand",
+      "comment": "Scottish rock band",
+      "type": "Group",
+      "gender": null,
+      "score": 467,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "f82f3a3e-29c2-42ca-b589-bc5dc210fa9e",
+      "name": "The Kooks",
+      "comment": "UK band",
+      "type": "Group",
+      "gender": null,
+      "score": 460,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "b41b38d4-ef3e-4f37-8c75-cfe9af999696",
+      "name": "Cage the Elephant",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 460,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "7fb57fba-a6ef-44c2-abab-2fa3bdee607e",
+      "name": "Childish Gambino",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 459,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "d02dd67e-f655-4600-bc47-f789f59e7367",
+      "name": "Anderson .Paak",
+      "comment": "American rapper and producer",
+      "type": "Person",
+      "gender": "Male",
+      "score": 451,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "6ed40778-8d03-4a5c-ad35-93cf814627c9",
+      "name": "Jessie Ware",
+      "comment": "British singer‐songwriter",
+      "type": "Person",
+      "gender": "Female",
+      "score": 450,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "753a1564-aaef-4d39-bc68-4a8d5e328cf7",
+      "name": "Miike Snow",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 450,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "3ba54400-4c97-450f-b108-bcd90b9b2b76",
+      "name": "Bas",
+      "comment": "US rapper",
+      "type": "Person",
+      "gender": "Male",
+      "score": 447,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "df36f6db-5987-46ed-9d02-0cf36ed4e060",
+      "name": "Vance Joy",
+      "comment": "Australian singer-songwriter",
+      "type": "Person",
+      "gender": "Male",
+      "score": 444,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "7808accb-6395-4b25-858c-678bbb73896b",
+      "name": "Bastille",
+      "comment": "British indie pop band",
+      "type": "Group",
+      "gender": null,
+      "score": 436,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "d5cc67b8-1cc4-453b-96e8-44487acdebea",
+      "name": "Beach House",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 434,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "fc3e8983-1f51-4c80-b2b5-146bf2162dc2",
+      "name": "Tom Misch",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 432,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "01202233-d155-4cfa-83bf-55dc776bc309",
+      "name": "Electric Guest",
+      "comment": "United States indie pop band",
+      "type": "Group",
+      "gender": null,
+      "score": 428,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "e9da3ed5-eb9a-4f70-a0ed-4e59e380601f",
+      "name": "AlunaGeorge",
+      "comment": "British electronic duo",
+      "type": "Group",
+      "gender": null,
+      "score": 424,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "87b9b3b8-ab93-426c-a200-4012d667a626",
+      "name": "The War on Drugs",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 422,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "68205c8f-9518-4b49-8df7-bd297da67599",
+      "name": "BROODS",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 422,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "b23e8a63-8f47-4882-b55b-df2c92ef400e",
+      "name": "Interpol",
+      "comment": "NYC rock band",
+      "type": "Group",
+      "gender": null,
+      "score": 414,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "fdb53441-e5e6-4657-9aad-8dab672e1cdc",
+      "name": "Purity Ring",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 408,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "b4691384-50c3-4afd-9988-51d3ec5db65d",
+      "name": "Hozier",
+      "comment": "Irish singer/songwriter",
+      "type": "Person",
+      "gender": "Male",
+      "score": 408,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "cbef45a9-7acb-4325-94c9-70081ac8d1b8",
+      "name": "Tycho",
+      "comment": "US electronic producer/songwriter Scott Hansen from SF",
+      "type": "Person",
+      "gender": "Male",
+      "score": 405,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d",
+      "name": "The Beatles",
+      "comment": "UK rock band, “The Fab Four”",
+      "type": "Group",
+      "gender": null,
+      "score": 402,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "9c9f1380-2516-4fc9-a3e6-f9f61941d090",
+      "name": "Muse",
+      "comment": "UK rock band",
+      "type": "Group",
+      "gender": null,
+      "score": 396,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "8bfac288-ccc5-448d-9573-c33ea2aa5c30",
+      "name": "Red Hot Chili Peppers",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 395,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "f22942a1-6f70-4f48-866e-238cb2308fbd",
+      "name": "Aphex Twin",
+      "comment": "",
+      "type": "Person",
+      "gender": "Male",
+      "score": 382,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "a6623d39-2d8e-4f70-8242-0a9553b91e50",
+      "name": "The Avalanches",
+      "comment": "Australian electronic music group",
+      "type": "Group",
+      "gender": null,
+      "score": 382,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "abc31be8-02b2-4bb1-867d-604d50b7be78",
+      "name": "L’Impératrice",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 382,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "97b20fe3-0924-4a5f-9955-d0b5c5f9587f",
+      "name": "Santigold",
+      "comment": "",
+      "type": "Person",
+      "gender": "Female",
+      "score": 381,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "5c2593bc-1621-4c4d-821b-b7bb6ff213b5",
+      "name": "Saint Motel",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 377,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "9f23b7c3-baa6-4e38-b1a9-5c38359ad982",
+      "name": "Years & Years",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 374,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+      "name": "Weezer",
+      "comment": "American rock band",
+      "type": "Group",
+      "gender": null,
+      "score": 372,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "eb872766-98f6-453d-883f-2ae908a18315",
+      "name": "TV on the Radio",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 371,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "a96ac800-bfcb-412a-8a63-0a98df600700",
+      "name": "Modest Mouse",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 368,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "b46efb1e-ecd9-4044-9820-14c64c2d657e",
+      "name": "Romy",
+      "comment": "Romy Madley Croft, of The xx",
+      "type": "Person",
+      "gender": "Female",
+      "score": 365,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "a6c6897a-7415-4f8d-b5a5-3a5e05f3be67",
+      "name": "twenty one pilots",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 360,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "aa62b28e-b6d4-4086-91d4-e5fac1ed56f3",
+      "name": "Royal Blood",
+      "comment": "Brighton UK two piece rock band",
+      "type": "Group",
+      "gender": null,
+      "score": 360,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "b8a7c51f-362c-4dcb-a259-bc6e0095f0a6",
+      "name": "Ed Sheeran",
+      "comment": "UK singer‐songwriter",
+      "type": "Person",
+      "gender": "Male",
+      "score": 358,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "6c8b9855-ba8b-48f9-ac1d-42167f7f7b18",
+      "name": "The Shins",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 356,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "bca031c4-4a3d-4e6a-bc7a-68f9562fa5c1",
+      "name": "Priya Ragu",
+      "comment": "CH | pop/R&B",
+      "type": "Person",
+      "gender": "Female",
+      "score": 355,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "ba853904-ae25-4ebb-89d6-c44cfbd71bd2",
+      "name": "Blur",
+      "comment": "UK alternative rock band",
+      "type": "Group",
+      "gender": null,
+      "score": 354,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "6f1a58bf-9b1b-49cf-a44a-6cefad7ae04f",
+      "name": "Dua Lipa",
+      "comment": "",
+      "type": "Person",
+      "gender": "Female",
+      "score": 354,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "4bfce038-b1a0-4bc4-abe1-b679ab900f03",
+      "name": "Django Django",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 352,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "6ffb8ea9-2370-44d8-b678-e9237bbd347b",
+      "name": "Kings of Leon",
+      "comment": "",
+      "type": "Group",
+      "gender": null,
+      "score": 350,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "84eac621-1c5a-49a1-9500-555099c6e184",
+      "name": "Spoon",
+      "comment": "Austin, TX rock band",
+      "type": "Group",
+      "gender": null,
+      "score": 348,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "f4abc0b5-3f7a-4eff-8f78-ac078dbce533",
+      "name": "Billie Eilish",
+      "comment": "",
+      "type": "Person",
+      "gender": "Female",
+      "score": 346,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "9fff2f8a-21e6-47de-a2b8-7f449929d43f",
+      "name": "Drake",
+      "comment": "Canadian rapper",
+      "type": "Person",
+      "gender": "Male",
+      "score": 343,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "97b8d224-5660-419c-8dff-4b3bf0c33983",
+      "name": "The Neighbourhood",
+      "comment": "indie rock, avant‐garde, and alternative hip hop band",
+      "type": "Group",
+      "gender": null,
+      "score": 339,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    },
+    {
+      "artist_mbid": "cb67438a-7f50-4f2b-a6f1-2bb2729fd538",
+      "name": "Air",
+      "comment": "French band",
+      "type": "Group",
+      "gender": null,
+      "score": 339,
+      "reference_mbid": "6bbb3983-ce8a-4971-96e0-7cae73268fc4"
+    }
+  ]
+}

@@ -1,0 +1,254 @@
+{
+  "status": 200,
+  "body": {
+    "created": "2026-12-02T07:46:21.917Z",
+    "count": 1473,
+    "offset": 0,
+    "artists": [
+      {
+        "id": "6bbb3983-ce8a-4971-96e0-7cae73268fc4",
+        "type": "Group",
+        "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+        "score": 100,
+        "name": "Jungle",
+        "sort-name": "Jungle",
+        "country": "GB",
+        "area": {
+          "id": "8a754a16-0027-3a29-b6d7-2b40ea0481ed",
+          "type": "Country",
+          "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+          "name": "United Kingdom",
+          "sort-name": "United Kingdom",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "begin-area": {
+          "id": "f03d09b3-39dc-4083-afd6-159e3f0d462f",
+          "type": "City",
+          "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+          "name": "London",
+          "sort-name": "London",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "disambiguation": "London modern soul collective",
+        "isnis": [
+          "0000000469139772"
+        ],
+        "life-span": {
+          "begin": "2013",
+          "ended": null
+        },
+        "tags": [
+          {
+            "count": 3,
+            "name": "electronic"
+          },
+          {
+            "count": 3,
+            "name": "funk"
+          },
+          {
+            "count": 0,
+            "name": "dancehall"
+          },
+          {
+            "count": 0,
+            "name": "electro-soul"
+          },
+          {
+            "count": 5,
+            "name": "funktronica"
+          },
+          {
+            "count": 3,
+            "name": "nu disco"
+          },
+          {
+            "count": 3,
+            "name": "smooth soul"
+          },
+          {
+            "count": 2,
+            "name": "synth funk"
+          }
+        ]
+      },
+      {
+        "id": "ce3bc975-a76f-415b-a6cd-1e568c5714dd",
+        "type": "Group",
+        "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+        "score": 94,
+        "name": "Jungle Brothers",
+        "sort-name": "Jungle Brothers",
+        "country": "US",
+        "area": {
+          "id": "489ce91b-6658-3307-9877-795b68554c98",
+          "type": "Country",
+          "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+          "name": "United States",
+          "sort-name": "United States",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "begin-area": {
+          "id": "74e50e58-5deb-4b99-93a2-decbb365c07f",
+          "type": "City",
+          "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+          "name": "New York",
+          "sort-name": "New York",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "disambiguation": "US hip hop group",
+        "isnis": [
+          "0000000090773736"
+        ],
+        "life-span": {
+          "begin": "1987",
+          "ended": null
+        },
+        "aliases": [
+          {
+            "sort-name": "Jungle Brothers -BF we house U",
+            "name": "Jungle Brothers -BF we house U",
+            "locale": null,
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "The Jungle Brothers",
+            "name": "The Jungle Brothers",
+            "locale": null,
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          }
+        ],
+        "tags": [
+          {
+            "count": 2,
+            "name": "east coast hip hop"
+          },
+          {
+            "count": 1,
+            "name": "rock and indie"
+          },
+          {
+            "count": 4,
+            "name": "hip hop"
+          }
+        ]
+      },
+      {
+        "id": "6416c9b0-d344-4702-a423-1496239e7864",
+        "score": 90,
+        "name": "Jungle Jungle",
+        "sort-name": "Jungle Jungle",
+        "disambiguation": "LA",
+        "life-span": {
+          "ended": null
+        }
+      },
+      {
+        "id": "ed3b3ee8-121e-4c61-9bec-2ead22a44ac1",
+        "type": "Group",
+        "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+        "score": 88,
+        "name": "Jungle",
+        "sort-name": "Jungle",
+        "country": "US",
+        "area": {
+          "id": "489ce91b-6658-3307-9877-795b68554c98",
+          "type": "Country",
+          "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+          "name": "United States",
+          "sort-name": "United States",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "begin-area": {
+          "id": "685cf6b6-9d5f-4a84-9e83-61a6f173a232",
+          "type": "City",
+          "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+          "name": "Toruń",
+          "sort-name": "Toruń",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "disambiguation": "free jazz trio Mat Walerian, Matthew Shipp and Hamid Drake",
+        "life-span": {
+          "begin": "2012",
+          "ended": null
+        },
+        "aliases": [
+          {
+            "sort-name": "Mat Walerian, Matthew Shipp, Hamid Drake",
+            "name": "Mat Walerian, Matthew Shipp, Hamid Drake",
+            "locale": null,
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          }
+        ]
+      },
+      {
+        "id": "ab81255c-7a4f-4528-bb77-4a3fbd8e8317",
+        "type": "Group",
+        "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+        "score": 87,
+        "name": "Jungle Rot",
+        "sort-name": "Jungle Rot",
+        "country": "US",
+        "area": {
+          "id": "489ce91b-6658-3307-9877-795b68554c98",
+          "type": "Country",
+          "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+          "name": "United States",
+          "sort-name": "United States",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "begin-area": {
+          "id": "10cb2ebd-1bc7-4c11-b10d-54f60c421d20",
+          "type": "Subdivision",
+          "type-id": "fd3d44c5-80a1-3842-9745-2c4972d35afa",
+          "name": "Wisconsin",
+          "sort-name": "Wisconsin",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "disambiguation": "United States death metal",
+        "isnis": [
+          "0000000085753204"
+        ],
+        "life-span": {
+          "begin": "1994",
+          "ended": null
+        },
+        "tags": [
+          {
+            "count": 5,
+            "name": "death metal"
+          },
+          {
+            "count": 0,
+            "name": "united states"
+          }
+        ]
+      }
+    ]
+  }
+}
