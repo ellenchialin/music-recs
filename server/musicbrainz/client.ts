@@ -45,9 +45,21 @@ const isRealArtist = (a: MusicbrainzArtist) => !SPECIAL_PURPOSE.has(a.mbid) && !
 
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
+// Node's fetch says only "fetch failed"; the reason (ECONNRESET, a timeout) is in its cause
+const causeOf = (err: unknown) => {
+  const cause = (err as { cause?: { message?: string } })?.cause?.message;
+  return cause ?? (err instanceof Error ? err.message : String(err));
+};
+
 export function createMusicbrainzClient({ fetch = globalThis.fetch }: { fetch?: Fetch } = {}) {
   async function get(label: string, url: URL): Promise<unknown> {
-    const res = await fetch(url, { headers: { "user-agent": USER_AGENT } });
+    // A dropped connection rejects with a bare TypeError; as our own error the route answers 502
+    // and logs it, instead of an unhandled 500
+    const res = await fetch(url, { headers: { "user-agent": USER_AGENT } }).catch((err: unknown) => {
+      // The budget's own "over budget" error passes through as it is
+      if (err instanceof MusicbrainzError) throw err;
+      throw new MusicbrainzError(`${label}: connection failed (${causeOf(err)})`, 0);
+    });
     let body: unknown;
     try {
       body = await res.json();

@@ -20,6 +20,9 @@ function fakeFetch(status: number, body: unknown) {
   return { fetch, requests };
 }
 
+// What Node's fetch throws when the other side drops the connection (seen live, 2026-12-02)
+const dropped = () => Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
+
 describe("getSimilar", () => {
   it("asks for every seed in one call and groups the answer by seed, best match first", async () => {
     const { fetch, requests } = fakeFetch(200, twoArtists.body);
@@ -111,3 +114,15 @@ it("sends the app's User-Agent, which ListenBrainz requires", async () => {
 
   expect(requests[0]!.headers.get("user-agent")).toBe(USER_AGENT);
 });
+
+describe("a dropped connection", () => {
+  it("throws ListenbrainzError with the cause, so the route answers 502 and logs it", async () => {
+    const client = createListenbrainzClient({ fetch: async () => Promise.reject(dropped()) });
+
+    const err = await client.getSimilar(["00000000-0000-4000-8000-000000000000"]).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ListenbrainzError);
+    expect(err).toMatchObject({ status: 0, message: expect.stringContaining("ECONNRESET") });
+  });
+});
+

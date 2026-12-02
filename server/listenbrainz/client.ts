@@ -31,9 +31,21 @@ export class ListenbrainzError extends Error {
 
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
+// Node's fetch says only "fetch failed"; the reason (ECONNRESET, a timeout) is in its cause
+const causeOf = (err: unknown) => {
+  const cause = (err as { cause?: { message?: string } })?.cause?.message;
+  return cause ?? (err instanceof Error ? err.message : String(err));
+};
+
 export function createListenbrainzClient({ fetch = globalThis.fetch }: { fetch?: Fetch } = {}) {
   async function call<T extends z.ZodType>(label: string, url: URL, init: RequestInit, schema: T): Promise<z.output<T>> {
-    const res = await fetch(url, { ...init, headers: { ...init.headers, "user-agent": USER_AGENT } });
+    // A dropped connection rejects with a bare TypeError; as our own error the route answers 502
+    // and logs it, instead of an unhandled 500
+    const res = await fetch(url, { ...init, headers: { ...init.headers, "user-agent": USER_AGENT } }).catch((err: unknown) => {
+      // The budget's own "over budget" error passes through as it is
+      if (err instanceof ListenbrainzError) throw err;
+      throw new ListenbrainzError(`${label}: connection failed (${causeOf(err)})`, 0);
+    });
     const text = await res.text();
     let body: unknown;
     try {

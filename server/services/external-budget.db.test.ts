@@ -88,11 +88,15 @@ describe("withItunesBudget", () => {
 
 const mbids = (n: number) => Array.from({ length: n }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
 
-// A fetch that answers each request with the next status (the last one repeats) and counts requests
+// A fetch that answers each request with the next status (the last one repeats) and counts
+// requests. Status 0 is a dropped connection: fetch rejects, as Node's does on ECONNRESET
 function upstream(body: unknown, ...statuses: number[]) {
   let calls = 0;
   const fetch = async () => {
     const status = statuses[Math.min(calls++, statuses.length - 1)] ?? 200;
+    if (status === 0) {
+      throw Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
+    }
     return new Response(JSON.stringify(body), { status });
   };
   return { fetch, calls: () => calls };
@@ -161,6 +165,23 @@ describe("budgetedMusicbrainzFetch", () => {
     await expect(musicbrainz(fake).searchArtists("jungle")).rejects.toMatchObject({ status: 400 });
     expect(fake.calls()).toBe(1);
   });
+
+  // A pooled connection the other side already closed; a fresh one usually works at once
+  it("resends a request once, without waiting, when the connection is dropped", async () => {
+    const waits: number[] = [];
+    const fake = upstream({ artists: [] }, 0, 200);
+
+    await expect(musicbrainz(fake, { sleep: async (ms) => void waits.push(ms) }).searchArtists("jungle")).resolves.toEqual([]);
+    expect(fake.calls()).toBe(2);
+    expect(waits).toEqual([]);
+  });
+
+  it("gives up with a MusicbrainzError after the second connection is dropped too", async () => {
+    const fake = upstream({ artists: [] }, 0);
+
+    await expect(musicbrainz(fake).searchArtists("jungle")).rejects.toMatchObject({ name: "MusicbrainzError", status: 0 });
+    expect(fake.calls()).toBe(2);
+  });
 });
 
 describe("budgetedListenbrainzFetch", () => {
@@ -172,6 +193,13 @@ describe("budgetedListenbrainzFetch", () => {
 
     await expect(listenbrainz(fake, 1).getPopularity(mbids(250))).rejects.toBeInstanceOf(ListenbrainzError);
     expect(fake.calls()).toBe(1);
+  });
+
+  it("resends a request once when the connection is dropped", async () => {
+    const fake = upstream([], 0, 200);
+
+    await expect(listenbrainz(fake).getSimilar(["00000000-0000-4000-8000-000000000000"])).resolves.toBeInstanceOf(Map);
+    expect(fake.calls()).toBe(2);
   });
 
   it("has a budget of its own, apart from MusicBrainz's", async () => {

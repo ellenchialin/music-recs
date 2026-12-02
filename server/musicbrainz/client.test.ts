@@ -22,6 +22,9 @@ function fakeFetch(status: number, body: unknown) {
   return { fetch, requests };
 }
 
+// What Node's fetch throws when the other side drops the connection (seen live, 2026-12-02)
+const dropped = () => Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
+
 const query = (req: Request) => new URL(req.url).searchParams.get("query");
 
 describe("searchArtists", () => {
@@ -170,3 +173,15 @@ describe("errors", () => {
     expect(new URL(requests[0]!.url).searchParams.get("fmt")).toBe("json");
   });
 });
+
+describe("a dropped connection", () => {
+  it("throws MusicbrainzError with the cause, so the route answers 502 and logs it", async () => {
+    const client = createMusicbrainzClient({ fetch: async () => Promise.reject(dropped()) });
+
+    const err = await client.searchArtists("jungle").catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(MusicbrainzError);
+    expect(err).toMatchObject({ status: 0, message: expect.stringContaining("ECONNRESET") });
+  });
+});
+

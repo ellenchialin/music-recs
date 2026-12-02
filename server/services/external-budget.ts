@@ -73,7 +73,10 @@ type FetchDeps = Deps & { fetch?: Fetch; sleep?: (ms: number) => Promise<void> }
 
 // The MusicBrainz and ListenBrainz clients send one request per batch, so their budgets wrap fetch
 // itself: every request, batch or retry takes from the budget, and a retry resends only the request
-// that failed. Pass the result as the client's fetch
+// that failed. A dropped connection (Node's fetch rejects with a TypeError, e.g. ECONNRESET on a
+// pooled connection the other side had closed) is resent once at once: a fresh connection usually
+// works, and the visitor would otherwise get "Music data is unavailable" (seen live, 2026-12-02).
+// Pass the result as the client's fetch
 function budgetedFetch(
   deps: FetchDeps,
   budget: { name: string; limit: number; overBudget: () => Error; retryOn503Ms?: number },
@@ -85,8 +88,13 @@ function budgetedFetch(
     if (!(await takeFromBudget(deps, budget.name, limit))) throw budget.overBudget();
     return fetch(input, init);
   };
+  const sendOrResend: Fetch = (input, init) =>
+    send(input, init).catch((err: unknown) => {
+      if (err instanceof TypeError) return send(input, init);
+      throw err;
+    });
   return async (input, init) => {
-    const res = await send(input, init);
+    const res = await sendOrResend(input, init);
     if (res.status !== 503 || budget.retryOn503Ms === undefined) return res;
     await sleep(budget.retryOn503Ms);
     return send(input, init);

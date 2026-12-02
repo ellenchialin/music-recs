@@ -786,3 +786,16 @@ On the live site a list that hit a rate limit showed `search` and `recommendatio
 
 Review (/review-panel with security-abuse, eval-integrity, performance, a11y): nothing proven, so no judge. security-abuse also noted that `/api/reasons` is a GET, so before this change a failed reasons stream could have been asked for twice (a second LLM call); it now goes out once. Unproven trade-off (performance): a passing 5xx on a GET now needs the visitor's Try again instead of a silent retry.
 
+## 2026-12-02 · A dropped connection answered 500
+
+Live, `/api/recommendations` for Kendrick Lamar answered 500 once. Vercel's log: `[unhandled] TypeError: fetch failed`, cause `read ECONNRESET`. A reload worked.
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Why 500, not 502 | The MusicBrainz and ListenBrainz clients only turned *responses* into their own errors. A dropped connection makes fetch reject with a bare `TypeError`, which the route didn't recognize | — | — |
+| 2 | Fix | Both clients turn a rejected fetch into their own error (status 0, the cause in the message), so the route answers 502 and logs it; the budget's own "over budget" error passes through unchanged | Adopted | The visitor sees the same "Music data is unavailable", but the log names the upstream and the cause |
+| 3 | Recover instead of failing | The budgeted fetch resends a request once, at once, when its connection drops (charged to the budget, like the 503 retry) | Adopted | ECONNRESET usually means a pooled connection the other side had already closed; a fresh one works. Tests: one resend, then a `MusicbrainzError` with status 0 |
+| 4 | iTunes | Its client has the same gap. Previews already catch any error per card, so not touched now | Follow-up | Check whether the Taste Check's control songs can still 500 on a dropped iTunes connection |
+
+Review (/review-panel with security-abuse, performance): nothing proven, so no judge. security-abuse checked that a resend is charged to the site budget and refused once it's spent, that "over budget" errors are neither resent nor rewrapped, and that the cause reaches only the log. Unproven, noted by both: a connect timeout (about 10 s) is a `TypeError` too, so it is resent and the visitor waits about twice as long when MusicBrainz is unreachable; and one unit of a visitor's MusicBrainz allowance can now send up to 3 requests (drop, 503, retry) against the site's 60 a minute. Possible hardening if either shows up: resend only fast failures (ECONNRESET), and charge the visitor's allowance per request sent.
+
