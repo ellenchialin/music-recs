@@ -104,14 +104,11 @@ export async function streamPreviews(
   emit: (event: PreviewEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const queue = [...artists];
-  const worker = async () => {
-    for (let artist = queue.shift(); artist !== undefined && !signal?.aborted; artist = queue.shift()) {
-      const preview = await getPreview(deps, artist);
-      if (!signal?.aborted) emit({ type: "preview", artist, ...preview });
-    }
-  };
-  await Promise.all(Array.from({ length: PREVIEWS_AT_ONCE }, worker));
+  await mapLimit(artists, PREVIEWS_AT_ONCE, async (artist) => {
+    if (signal?.aborted) return;
+    const preview = await getPreview(deps, artist);
+    if (!signal?.aborted) emit({ type: "preview", artist, ...preview });
+  });
   if (!signal?.aborted) emit({ type: "done" });
 }
 

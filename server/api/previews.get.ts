@@ -9,8 +9,8 @@ import { previewsQuery } from "../services/recommendations-query";
 // answers before uncached previews are looked up; the page asks here once for all of them.
 // If it fails partway it just ends without "done", and the page offers Retry for the rest
 export default defineEventHandler(async (event) => {
-  await enforceRateLimit(event, "previews");
   const { artists } = await getValidatedQuery(event, (query) => previewsQuery.parse(query));
+  await enforceRateLimit(event, "previews", artists.length);
   return sendEvents<PreviewEvent>(
     event,
     (send, signal) =>

@@ -25,15 +25,21 @@ type Deps = {
   random?: () => number;
 };
 
-// Records a request and says whether it's allowed. key: e.g. "search:<ip hash>"
-export async function hitRateLimit({ db, now, random = Math.random }: Deps, key: string, rule: RateLimitRule): Promise<RateLimitResult> {
+// Records a request and says whether it's allowed. key: e.g. "search:<ip hash>". cost: how many
+// hits the request counts as, for requests that bundle several lookups
+export async function hitRateLimit(
+  { db, now, random = Math.random }: Deps,
+  key: string,
+  rule: RateLimitRule,
+  cost = 1,
+): Promise<RateLimitResult> {
   // The increment runs in SQL, so concurrent requests can't both read 5 and write 6
   const [row] = await db
     .insert(rateLimits)
-    .values({ key, windowStart: windowStart(now, rule.windowMs), count: 1 })
+    .values({ key, windowStart: windowStart(now, rule.windowMs), count: cost })
     .onConflictDoUpdate({
       target: [rateLimits.key, rateLimits.windowStart],
-      set: { count: sql`${rateLimits.count} + 1` },
+      set: { count: sql`${rateLimits.count} + ${cost}` },
     })
     .returning({ count: rateLimits.count });
 
@@ -63,8 +69,9 @@ export const RATE_LIMITS = {
   // Starting a round fetches recommendations and control songs; rating is cheap but shares the limit
   blindTest: { limit: 12, windowMs: 60_000 },
   stats: { limit: 30, windowMs: 60_000 },
-  // One per page of records (all its pending previews), plus a retry per failed card. Generous on
-  // purpose; uncached lookups are also capped site-wide by the external budgets
+  // Counted per artist, not per request: one request carries a whole page (up to 10), and unknown
+  // names aren't cached, so per request one visitor could use up the site's Last.fm budget (200).
+  // 60 is about six pages a minute, plus retries
   previews: { limit: 60, windowMs: 60_000 },
   // One per page of records, like recommendations; the LLM itself is capped site-wide per day
   reasons: { limit: 20, windowMs: 60_000 },
@@ -74,7 +81,7 @@ export const RATE_LIMITS = {
 
 // Throws 429 with Retry-After when over the limit. Outside Vercel, SSR's internal requests have no
 // socket address and share the "unknown" bucket; that only matters in local dev
-export async function enforceRateLimit(event: H3Event, name: keyof typeof RATE_LIMITS) {
+export async function enforceRateLimit(event: H3Event, name: keyof typeof RATE_LIMITS, cost = 1) {
   const { RATE_LIMIT_SALT, trustProxy } = parseRateLimitEnv();
   const ip = pickClientIp({
     forwardedFor: getRequestHeader(event, "x-forwarded-for"),
@@ -82,7 +89,7 @@ export async function enforceRateLimit(event: H3Event, name: keyof typeof RATE_L
     trustProxy,
   });
   const key = `${name}:${hashClientIp(clientBucket(ip), RATE_LIMIT_SALT)}`;
-  const result = await hitRateLimit({ db: getDb(), now: new Date() }, key, RATE_LIMITS[name]);
+  const result = await hitRateLimit({ db: getDb(), now: new Date() }, key, RATE_LIMITS[name], cost);
   if (!result.allowed) {
     setResponseHeader(event, "Retry-After", result.retryAfter);
     throw createError({ statusCode: 429, statusMessage: "Too many requests, try again in a minute" });

@@ -23,6 +23,12 @@ describe("hitRateLimit", () => {
     expect(results[3]!.retryAfter).toBe(50);
   });
 
+  it("charges a costly request as many hits", async () => {
+    const ten = { limit: 10, windowMs: 60_000 };
+    expect(await hitRateLimit(deps(at("12:03:10")), "previews:abc", ten, 6)).toMatchObject({ allowed: true, remaining: 4 });
+    expect(await hitRateLimit(deps(at("12:03:10")), "previews:abc", ten, 6)).toMatchObject({ allowed: false, remaining: 0 });
+  });
+
   it("starts over in the next window", async () => {
     for (let i = 0; i < 4; i++) await hitRateLimit(deps(at("12:03:10")), "search:abc", rule);
     const next = await hitRateLimit(deps(at("12:04:00")), "search:abc", rule);
