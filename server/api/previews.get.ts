@@ -1,6 +1,6 @@
-import { v3Deps } from "../services/clients";
+import { musicDeps } from "../services/clients";
 import { enforceRateLimit, visitorKey } from "../services/rate-limit";
-import { streamPreviewsV3, type PreviewEventV3 } from "../services/recommendations-v3";
+import { streamPreviews, type PreviewEvent } from "../services/recommendations";
 import { previewsQuery } from "../services/recommendations-query";
 
 // GET /api/previews?artist=<mbid>&artist=<mbid> → a Server-Sent Events stream: "preview" { mbid,
@@ -10,5 +10,5 @@ import { previewsQuery } from "../services/recommendations-query";
 export default defineEventHandler(async (event) => {
   const { artists } = await getValidatedQuery(event, (query) => previewsQuery.parse(query));
   await enforceRateLimit(event, "previews", artists.length);
-  return sendEvents<PreviewEventV3>(event, (send, signal) => streamPreviewsV3(v3Deps(visitorKey(event)), artists, send, signal), { label: "Previews" });
+  return sendEvents<PreviewEvent>(event, (send, signal) => streamPreviews(musicDeps(visitorKey(event)), artists, send, signal), { label: "Previews" });
 });

@@ -6,22 +6,19 @@ import { tagKey } from "./tag-key";
 export type Song = { artist: string; title: string; previewUrl: string };
 export type RoundSong = Song & { isRecommended: boolean };
 
-// Last.fm tags are user-entered; these describe the listener, not the music
-const NOT_GENRES = new Set(["seenlive", "favorites", "favourites", "favorite", "favourite", "albumsiown", "spotify"]);
-
 // MusicBrainz's curated genre list (pnpm record:genres), by tagKey so "Hip-Hop" matches "hip hop"
 const MUSICBRAINZ_GENRES = new Set(genres.map(tagKey));
 export const isMusicbrainzGenre = (tag: string) => MUSICBRAINZ_GENRES.has(tagKey(tag));
 
-// The genre the control songs come from: the tag shared by the most seeds, counting spellings
-// like "j-pop" and "JPop" as one. Ties go to the first seed's order. isGenre: which tags count
-// (v3 passes isMusicbrainzGenre; MusicBrainz tags also hold things like "british")
-export function pickTopTag(seedTags: string[][], isGenre: (tag: string) => boolean = () => true): string | null {
+// The genre the control songs come from: the tag on MusicBrainz's genre list shared by the most
+// seeds, counting spellings like "j-pop" and "JPop" as one. Ties go to the first seed's order.
+// Only listed genres count: MusicBrainz tags also hold things like "british" or "seen live"
+export function pickTopTag(seedTags: string[][]): string | null {
   const counts = new Map<string, { tag: string; seeds: number }>();
   for (const tags of seedTags) {
     for (const key of new Set(tags.map(tagKey))) {
       const first = tags.find((t) => tagKey(t) === key)!;
-      if (!key || NOT_GENRES.has(key) || !isGenre(first)) continue;
+      if (!key || !isMusicbrainzGenre(first)) continue;
       const entry = counts.get(key) ?? { tag: first, seeds: 0 };
       entry.seeds++;
       counts.set(key, entry);

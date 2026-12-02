@@ -69,8 +69,8 @@ export const RATE_LIMITS = {
   // Starting a round fetches recommendations and control songs; rating is cheap but shares the limit
   blindTest: { limit: 12, windowMs: 60_000 },
   stats: { limit: 30, windowMs: 60_000 },
-  // Counted per artist, not per request: one request carries a whole page (up to 10), and unknown
-  // names aren't cached, so per request one visitor could use up the site's Last.fm budget (200).
+  // Counted per artist, not per request: one request carries a whole page (up to 10), and each
+  // artist whose song isn't cached yet costs a MusicBrainz link lookup, so per request one visitor could use up the budget.
   // 60 is about six pages a minute, plus retries
   previews: { limit: 60, windowMs: 60_000 },
   // One per page of records, like recommendations; the LLM itself is capped site-wide per day

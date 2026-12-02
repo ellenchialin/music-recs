@@ -1,4 +1,4 @@
-import { getReasonsWriter, v3Deps } from "../services/clients";
+import { getReasonsWriter, musicDeps } from "../services/clients";
 import { enforceRateLimit, visitorKey } from "../services/rate-limit";
 import { streamReasons, type ReasonsEvent } from "../services/reasons";
 import { reasonsQuery } from "../services/recommendations-query";
@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
     event,
     (send, signal) =>
       streamReasons(
-        { ...v3Deps(visitorKey(event)), writer: getReasonsWriter() },
+        { ...musicDeps(visitorKey(event)), writer: getReasonsWriter() },
         { seeds, exclude, popularity, first },
         send,
         signal,

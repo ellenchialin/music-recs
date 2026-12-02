@@ -85,6 +85,13 @@
       "when": 1796208243751,
       "tag": "0011_mb_tag_charts",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796210117139,
+      "tag": "0012_drop_lastfm_tables",
+      "breakpoints": true
     }
   ]
 }

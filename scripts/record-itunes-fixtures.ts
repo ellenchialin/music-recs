@@ -8,7 +8,7 @@ const outDir = new URL("../server/itunes/fixtures/", import.meta.url);
 const cases: { file: string; path?: string; params: Record<string, string> }[] = [
   // The first hit is the acoustic version, not the original
   { file: "search-radiohead-creep", params: { term: "Radiohead Creep", entity: "song", limit: "5", country: "TW" } },
-  // The TW store says "Hikaru Utada"; Last.fm says 「宇多田ヒカル」
+  // The TW store says "Hikaru Utada"; MusicBrainz says 「宇多田ヒカル」
   { file: "search-utada-first-love", params: { term: "宇多田ヒカル First Love", entity: "song", limit: "5", country: "TW" } },
   { file: "search-no-results", params: { term: "zzqxnosuchsong4821", entity: "song", country: "TW" } },
   // v3 finds the artist first. A search by name alone returns songs titled "Jungle" by others, so

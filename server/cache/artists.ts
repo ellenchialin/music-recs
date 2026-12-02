@@ -8,9 +8,9 @@ import { scaleScores } from "../utils/scale-scores";
 import { validMbids } from "../../shared/utils/mbid-batches";
 import { normalizeArtistName } from "../../shared/utils/normalize-artist-name";
 
-// Cache-aside for MusicBrainz and ListenBrainz data by MBID, like cache/lastfm.ts for names: read
-// Postgres, call the API only for what's missing or stale, write back. Each function takes a whole
-// list so one API call covers every stale artist
+// Cache-aside for MusicBrainz and ListenBrainz data by MBID: read Postgres, call the API only for
+// what's missing or stale, write back. Each function takes a whole list so one API call covers
+// every stale artist
 
 type Deps = {
   db: Db;
@@ -122,7 +122,7 @@ export async function getSimilarArtists(
 // ListenBrainz listener counts for artists already stored (seeds or similar artists). null means
 // ListenBrainz has no count; that's remembered too. If ListenBrainz fails, stale artists get null
 // (not stored, so the next request asks again) and the fresh counts still count: one artist's
-// failed lookup only costs that artist its popularity score, as in v2
+// failed lookup only costs that artist its popularity score
 export async function getListeners(
   { db, listenbrainz, now }: Pick<Deps, "db" | "now"> & { listenbrainz: Pick<ListenbrainzClient, "getPopularity"> },
   mbids: string[],

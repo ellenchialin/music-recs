@@ -5,11 +5,6 @@ const dbEnvSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
 });
 
-// 32 lowercase hex characters. The shared secret is only for user auth, which we don't use
-const lastfmEnvSchema = z.object({
-  LASTFM_API_KEY: z.string().regex(/^[0-9a-f]{32}$/),
-});
-
 // Salt for hashing client IPs in rate limiting; long enough not to be guessed
 const rateLimitEnvSchema = z
   .object({
@@ -31,7 +26,6 @@ const llmEnvSchema = z
   .transform(({ ANTHROPIC_API_KEY }) => ({ apiKey: ANTHROPIC_API_KEY ?? null }));
 
 export type DbEnv = z.infer<typeof dbEnvSchema>;
-export type LastfmEnv = z.infer<typeof lastfmEnvSchema>;
 
 type EnvSource = Record<string, string | undefined>;
 
@@ -47,10 +41,6 @@ function parseEnv<T extends z.ZodType>(schema: T, source: EnvSource): z.infer<T>
 
 export function parseDbEnv(source: EnvSource = process.env): DbEnv {
   return parseEnv(dbEnvSchema, source);
-}
-
-export function parseLastfmEnv(source: EnvSource = process.env): LastfmEnv {
-  return parseEnv(lastfmEnvSchema, source);
 }
 
 export function parseLlmEnv(source: EnvSource = process.env): z.output<typeof llmEnvSchema> {

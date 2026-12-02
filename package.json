@@ -25,7 +25,6 @@
     "test:db": "vitest run --project db",
     "test:e2e": "playwright test",
     "test:smoke": "playwright test -c playwright.smoke.config.ts",
-    "record:lastfm": "tsx --env-file=.env scripts/record-lastfm-fixtures.ts",
     "record:itunes": "tsx scripts/record-itunes-fixtures.ts",
     "record:listenbrainz": "tsx scripts/record-listenbrainz-fixtures.ts",
     "record:musicbrainz": "tsx scripts/record-musicbrainz-fixtures.ts",

@@ -8,11 +8,11 @@ import { getArtistsByMbid } from "../cache/artists";
 import { getArtistSongs } from "../cache/artist-songs";
 import { getGenreChart } from "../cache/genre-charts";
 import { normalizeArtistName } from "../../shared/utils/normalize-artist-name";
-import { computeGroupStats, computeStats, isMusicbrainzGenre, pickRound, pickTopTag, type Song } from "../utils/blind-test";
-import { ALGO_VERSION_V3 } from "../utils/recommend/recommend";
+import { computeGroupStats, computeStats, pickRound, pickTopTag, type Song } from "../utils/blind-test";
+import { ALGO_VERSION } from "../utils/recommend/recommend";
 import { DEFAULT_POPULARITY, POPULARITY_SETTINGS, type Popularity } from "../../shared/types/popularity";
 import type { PopularityStats, VersionStats } from "../../shared/types/stats";
-import { getRecommendationsV3 } from "./recommendations-v3";
+import { getRecommendations } from "./recommendations";
 
 // A blind-test round: recommended songs mixed with same-genre control songs, played without names.
 // Which songs were recommended stays on the server until the round is rated. Built on v3: seeds
@@ -55,19 +55,16 @@ export async function createBlindTest(
   { visitorId, seeds, popularity }: { visitorId: string; seeds: string[]; popularity?: Popularity },
 ): Promise<{ id: string; songs: { position: number; previewUrl: string }[] }> {
   const random = deps.random ?? Math.random;
-  const result = await getRecommendationsV3(deps, { seeds, popularity, previews: "wait" });
+  const result = await getRecommendations(deps, { seeds, popularity, previews: "wait" });
   const seedMbids = [...new Set(seeds.map((m) => m.toLowerCase()))];
 
   const recommended: Song[] = result.recommendations.flatMap((r) =>
     r.preview.status === "available" && r.track ? [{ artist: r.artist, title: r.track.title, previewUrl: r.preview.url }] : [],
   );
 
-  // Seeds are cached by getRecommendationsV3, so this doesn't call MusicBrainz again
+  // Seeds are cached by getRecommendations, so this doesn't call MusicBrainz again
   const seedArtists = await getArtistsByMbid(deps, seedMbids);
-  const controlTag = pickTopTag(
-    seedMbids.map((m) => seedArtists.get(m)?.tags ?? []),
-    isMusicbrainzGenre,
-  );
+  const controlTag = pickTopTag(seedMbids.map((m) => seedArtists.get(m)?.tags ?? []));
   if (!controlTag) throw new NotEnoughSongsError();
 
   // By MBID and by name, as v2 did: another MusicBrainz artist called Nirvana, without an Apple
@@ -178,7 +175,7 @@ export async function getPopularityStats(db: Db): Promise<PopularityStats[]> {
     })
     .from(blindTestItems)
     .innerJoin(blindTests, eq(blindTestItems.testId, blindTests.id))
-    .where(and(isNotNull(blindTests.ratedAt), isNotNull(blindTestItems.rating), eq(blindTests.algoVersion, ALGO_VERSION_V3)));
+    .where(and(isNotNull(blindTests.ratedAt), isNotNull(blindTestItems.rating), eq(blindTests.algoVersion, ALGO_VERSION)));
   return computeGroupStats(rows.map((r) => ({ ...r, rating: r.rating! })), POPULARITY_SETTINGS).map(({ group, ...stats }) => ({
     popularity: group as Popularity,
     ...stats,

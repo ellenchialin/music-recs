@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// The smoke test runs against the live site with real Last.fm and iTunes behind it, so it measures
+// The smoke test runs against the live site with real MusicBrainz, ListenBrainz and iTunes behind it, so it measures
 // what visitors get. Scheduled in .github/workflows/smoke.yml, not on every push
 export default defineConfig({
   testDir: "tests/smoke",

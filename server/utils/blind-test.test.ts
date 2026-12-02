@@ -10,16 +10,18 @@ const sequence = (...values: number[]) => {
 const song = (artist: string) => ({ artist, title: `${artist} Hit`, previewUrl: `https://a.mzstatic.com/${artist}.m4a` });
 
 describe("pickTopTag", () => {
-  it("picks the tag shared by the most seeds", () => {
-    expect(pickTopTag([["psychedelic rock", "indie"], ["jazz", "indie"], ["indie", "soul"]])).toBe("indie");
+  it("picks the genre shared by the most seeds", () => {
+    expect(pickTopTag([["psychedelic rock", "indie rock"], ["jazz", "indie rock"], ["indie rock", "soul"]])).toBe("indie rock");
   });
 
-  // Last.fm tags are user-entered, so the same genre is spelled several ways
+  // MusicBrainz tags are free-form, so the same genre is spelled several ways
   it("counts spelling variants as one tag and keeps the first spelling", () => {
     expect(pickTopTag([["j-pop"], ["JPop"], ["rock"]])).toBe("j-pop");
   });
 
-  it("ignores tags that aren't genres", () => {
+  // "british" would make the control British artists of any genre
+  it("counts only tags on MusicBrainz's genre list", () => {
+    expect(pickTopTag([["british", "rock"], ["british", "jazz"]])).toBe("rock");
     expect(pickTopTag([["seen live", "jazz"], ["seen live", "favorites"]])).toBe("jazz");
   });
 
@@ -27,15 +29,8 @@ describe("pickTopTag", () => {
     expect(pickTopTag([["soul", "funk"], ["funk", "soul"]])).toBe("soul");
   });
 
-  it("returns null when there's no usable tag", () => {
-    expect(pickTopTag([[], ["seen live"]])).toBeNull();
-  });
-
-  // MusicBrainz tags are free-form: "british" would make the control British artists of any genre
-  it("counts only genres when given a genre check", () => {
-    const isGenre = (tag: string) => ["rock", "jazz"].includes(tag);
-    expect(pickTopTag([["british", "rock"], ["british", "jazz"]], isGenre)).toBe("rock");
-    expect(pickTopTag([["british"], ["male vocalists"]], isGenre)).toBeNull();
+  it("returns null when there's no genre", () => {
+    expect(pickTopTag([[], ["british"], ["male vocalists"]])).toBeNull();
   });
 });
 

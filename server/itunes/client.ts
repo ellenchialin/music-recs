@@ -29,7 +29,7 @@ export function createItunesClient({ fetch = globalThis.fetch, country = "TW" }:
       throw new ItunesError(`${label}: HTTP ${res.status}, response is not JSON`, res.status);
     }
 
-    // Unlike Last.fm, iTunes errors use HTTP status codes
+    // iTunes errors use HTTP status codes
     if (!res.ok) {
       const error = errorResponse.safeParse(body);
       throw new ItunesError(`${label}: ${error.success ? error.data.errorMessage : `HTTP ${res.status}`}`, res.status);

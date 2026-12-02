@@ -13,8 +13,8 @@ export type SimilarArtistInput = {
   name: string;
   nameNorm: string;
   mbid: string | null;
-  // Identity for merging, excluding and listener counts. v3 sets the MBID (two artists can share a
-  // name); v2 leaves it out and uses nameNorm
+  // Identity for merging, excluding and listener counts: the MBID (two artists can share a name).
+  // Without one, nameNorm stands in
   key?: string;
   // Similarity, 0–1
   match: number;
@@ -33,7 +33,7 @@ export type Candidate = {
 
 // Artists to leave out: the seeds and, when exploring, artists already shown
 export type ExcludedArtist = {
-  // Compared with each candidate's key (nameNorm in v2)
+  // Compared with each candidate's key (see keyOf)
   key: string;
   mbid: string | null;
 };

@@ -6,7 +6,7 @@ import { REASONS_PROMPT_VERSION, seedKey, usableReason, type ReasonEntry, type R
 import type { Popularity } from "../../shared/types/popularity";
 import { normalizeArtistName } from "../../shared/utils/normalize-artist-name";
 import { hitRateLimit } from "./rate-limit";
-import { getRecommendationsV3 } from "./recommendations-v3";
+import { getRecommendations } from "./recommendations";
 
 // LLM-written reasons for a recommendations list, streamed: cached reasons go out at once, then
 // each new one as the model finishes it. The list is rebuilt here from the same seeds the page
@@ -25,7 +25,7 @@ export type ReasonsEvent =
   | { type: "done" }
   | { type: "stopped"; why: "off" | "limit" | "failed" | "timeout" };
 
-type Deps = Parameters<typeof getRecommendationsV3>[0] & {
+type Deps = Parameters<typeof getRecommendations>[0] & {
   writer: ReasonsWriter | null;
   dailyLimit?: number;
   timeoutMs?: number;
@@ -54,7 +54,7 @@ export async function streamReasons(
   signal?: AbortSignal,
 ): Promise<void> {
   const { db } = deps;
-  const list = await getRecommendationsV3(deps, { seeds, exclude, popularity, previews: "cached" });
+  const list = await getRecommendations(deps, { seeds, exclude, popularity, previews: "cached" });
   const records = list.recommendations.map((r) => ({ ...r, mbid: r.mbid! }));
   if (records.length === 0) return emit({ type: "done" });
 
@@ -137,8 +137,9 @@ async function takeDailyCall({ db, now, dailyLimit = DAILY_CALLS }: Deps) {
   return result.allowed;
 }
 
-// Both are cached by the list and the preview lookups, so no API calls here
-async function promptInput(
+// Both are cached by the list and the preview lookups, so no API calls here. Exported for
+// pnpm record:reasons
+export async function promptInput(
   deps: Deps,
   seeds: string[],
   records: { artist: string; mbid: string; sources: string[] }[],

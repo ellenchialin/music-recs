@@ -7,7 +7,7 @@ import { searchArtistSuggestions } from "./artist-search";
 import { visitorMusicbrainzFetch } from "./external-budget";
 import { RATE_LIMITS, hitRateLimit } from "./rate-limit";
 import { previewsQuery } from "./recommendations-query";
-import { streamPreviewsV3 } from "./recommendations-v3";
+import { streamPreviews } from "./recommendations";
 
 // Found by the phase 5 review (S1, S2): one visitor, inside their own route limits, could spend the
 // site's whole MusicBrainz budget (60 a minute) and lock everyone else out of search for the minute.
@@ -88,7 +88,7 @@ describe("each visitor's share of the site-wide MusicBrainz budget", () => {
     for (let page = 0; page < knownMbids.length / 10; page++) {
       const { artists } = previewsQuery.parse({ artist: knownMbids.slice(page * 10, page * 10 + 10) });
       if (!(await hitRateLimit({ db, now }, `previews:${ATTACKER}`, RATE_LIMITS.previews, artists.length)).allowed) break;
-      await streamPreviewsV3(attacker, artists, () => {});
+      await streamPreviews(attacker, artists, () => {});
     }
 
     expect(requests).toBe(15);

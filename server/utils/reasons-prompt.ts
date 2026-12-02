@@ -17,7 +17,7 @@ export type ReasonsInput = {
 
 export type ReasonEntry = { artist: string; reason: string | null };
 
-const SYSTEM = `You write one-line reasons for music recommendations. A listener picked some artists they like, and the site recommended other artists based on Last.fm's similar-artist data.
+const SYSTEM = `You write one-line reasons for music recommendations. A listener picked some artists they like, and the site recommended other artists that ListenBrainz listeners play alongside them.
 
 For each recommended artist, say why this listener might like it in ${TARGET_REASON_LENGTH} characters or fewer. Describe the music: its sound, genre, mood, texture or energy, and how it relates to what the listener likes. Be specific and plain, like a friend at a record shop.
 

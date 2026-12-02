@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../db/client";
 import { RATE_LIMITS, hitRateLimit } from "./rate-limit";
 import { previewsQuery } from "./recommendations-query";
-import { streamPreviewsV3 } from "./recommendations-v3";
+import { streamPreviews } from "./recommendations";
 
 const db = getDb();
 const now = new Date("2026-11-20T12:00:10Z");
@@ -35,7 +35,7 @@ describe("/api/previews abuse by a single visitor", () => {
       const { artists } = previewsQuery.parse({ artist: junk });
       const allowed = await hitRateLimit({ db, now }, "previews:attacker-ip-hash", RATE_LIMITS.previews, artists.length);
       if (!allowed.allowed) break;
-      await streamPreviewsV3(deps, artists, () => {});
+      await streamPreviews(deps, artists, () => {});
       request++;
     }
 

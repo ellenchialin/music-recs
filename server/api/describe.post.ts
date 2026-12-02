@@ -1,4 +1,4 @@
-import { getTasteModel, v3Deps } from "../services/clients";
+import { getTasteModel, musicDeps } from "../services/clients";
 import { enforceRateLimit, visitorKey } from "../services/rate-limit";
 import { runTasteAgent, type TasteAgentEvent } from "../services/taste-agent";
 import { assertSameOrigin } from "../services/visitor";
@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
   return sendEvents<TasteAgentEvent>(
     event,
     (send, signal) =>
-      runTasteAgent({ ...v3Deps(visitorKey(event)), model: getTasteModel() }, description, send, signal),
+      runTasteAgent({ ...musicDeps(visitorKey(event)), model: getTasteModel() }, description, send, signal),
     { label: "Describe", onError: (send) => send({ type: "stopped", why: "failed" }) },
   );
 });

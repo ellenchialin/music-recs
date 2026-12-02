@@ -5,18 +5,17 @@ import { getArtistSongs } from "../../server/cache/artist-songs";
 import { getArtistsByMbid } from "../../server/cache/artists";
 import { getGenreChart } from "../../server/cache/genre-charts";
 import type { ItunesClient } from "../../server/itunes/client";
-import { createLastfmClient } from "../../server/lastfm/client";
-import type { ListenbrainzClient } from "../../server/listenbrainz/client";
+import { createListenbrainzClient, type ListenbrainzClient } from "../../server/listenbrainz/client";
 import type { MusicbrainzClient } from "../../server/musicbrainz/client";
-import similar from "../../server/lastfm/fixtures/similar-radiohead.json" with { type: "json" };
-import { getRecommendationsV3 } from "../../server/services/recommendations-v3";
-import { isMusicbrainzGenre, pickTopTag } from "../../server/utils/blind-test";
+import similar from "../../server/listenbrainz/fixtures/similar-radiohead.json" with { type: "json" };
+import { getRecommendations } from "../../server/services/recommendations";
+import { pickTopTag } from "../../server/utils/blind-test";
 import { prepareDatabase } from "../setup/db-global-setup";
-import { E2E_DATABASE_URL, FAKE_LASTFM_API_KEY, RADIOHEAD, assertLocalDatabase, previewUrl } from "./outside-world";
+import { E2E_DATABASE_URL, RADIOHEAD, assertLocalDatabase, previewUrl } from "./outside-world";
 
 // Fills the cache tables by running the real cache functions against fake clients, so the
 // server under test finds everything in Postgres and never needs MusicBrainz, ListenBrainz,
-// Last.fm or iTunes. Everything runs on v3 (MBIDs)
+// or iTunes
 export default async function setup() {
   assertLocalDatabase(E2E_DATABASE_URL);
   await prepareDatabase(E2E_DATABASE_URL);
@@ -42,31 +41,31 @@ export default async function setup() {
 // The list, Mainstream, one explored level, and what a Taste Check round looks up
 async function seedV3(db: ReturnType<typeof getDb>) {
   const deps = { db, musicbrainz, listenbrainz, itunes: itunesV3, now: new Date() };
-  const level0 = await getRecommendationsV3(deps, { seeds: [RADIOHEAD.mbid] });
-  assertComplete("v3 Radiohead", level0.recommendations);
+  const level0 = await getRecommendations(deps, { seeds: [RADIOHEAD.mbid] });
+  assertComplete("Radiohead", level0.recommendations);
 
   level0.recommendations.forEach((r, i) => LISTENERS.set(r.mbid!, (i + 1) * 1000));
-  const mainstream = await getRecommendationsV3(deps, { seeds: [RADIOHEAD.mbid], popularity: "mainstream" });
-  assertComplete("v3 Radiohead, mainstream", mainstream.recommendations);
+  const mainstream = await getRecommendations(deps, { seeds: [RADIOHEAD.mbid], popularity: "mainstream" });
+  assertComplete("Radiohead, mainstream", mainstream.recommendations);
 
   const first = level0.recommendations[0]!.mbid!;
   const exclude = [RADIOHEAD.mbid, ...level0.recommendations.map((r) => r.mbid!)];
-  const level1 = await getRecommendationsV3(deps, { seeds: [first], exclude });
-  assertComplete(`v3 explore from ${level0.recommendations[0]!.artist}`, level1.recommendations);
+  const level1 = await getRecommendations(deps, { seeds: [first], exclude });
+  assertComplete(`explore from ${level0.recommendations[0]!.artist}`, level1.recommendations);
 
   // The Taste Check's random picks: Radiohead's genre chart, and a song for every artist on it,
   // since a round may draw any of them
   const seedTags = [...(await getArtistsByMbid(deps, [RADIOHEAD.mbid])).values()].map((a) => a.tags);
-  const controlTag = pickTopTag(seedTags, isMusicbrainzGenre);
+  const controlTag = pickTopTag(seedTags);
   if (!controlTag) throw new Error("E2E seed: Radiohead's tags have no MusicBrainz genre");
   const chart = await getGenreChart(deps, controlTag);
   const songs = await getArtistSongs(deps, chart);
   if (songs.size < CONTROL.length) throw new Error(`E2E seed incomplete (Taste Check): songs for ${songs.size} of ${CONTROL.length} chart artists`);
 }
 
-// getRecommendationsV3 turns a failed preview into a card with an error instead of throwing, so
+// getRecommendations turns a failed preview into a card with an error instead of throwing, so
 // check here rather than let the test fail later with a confusing symptom
-type Card = Awaited<ReturnType<typeof getRecommendationsV3>>["recommendations"][number];
+type Card = Awaited<ReturnType<typeof getRecommendations>>["recommendations"][number];
 function assertComplete(level: string, recommendations: Card[]) {
   const missing = recommendations.filter((r) => r.preview.status !== "available").map((r) => r.artist);
   if (recommendations.length === 0 || missing.length > 0) {
@@ -74,20 +73,17 @@ function assertComplete(level: string, recommendations: Card[]) {
   }
 }
 
-// Radiohead's similar artists come from the recorded Last.fm fixture, through the real client
-// and its zod schemas: a real-looking list of names
-const recorded = createLastfmClient({
-  apiKey: FAKE_LASTFM_API_KEY,
-  fetch: async () => Response.json(similar.body),
-});
+// Radiohead's similar artists come from the recorded ListenBrainz fixture, through the real client
+// and its zod schemas: real names and MBIDs
+const recorded = createListenbrainzClient({ fetch: async () => Response.json(similar.body) });
 
 // There are no fixtures for every recommended artist's songs, so each gets one made-up song
 // whose preview is served by the tests
 const TITLE = "E2E Song";
 
-// v3's fake outside world. Radiohead's similar artists are the recorded Last.fm ones, so the list
-// looks real; anyone else gets twelve made-up "<name> Circle n", so the next level shows only new
-// names. Made-up artists get a stable fake MBID from their name
+// The fake outside world. Radiohead's similar artists are the recorded ListenBrainz ones, so the
+// list looks real; anyone else gets twelve made-up "<name> Circle n", so the next level shows only
+// new names. Made-up artists get a stable fake MBID from their name
 const fakeMbid = (name: string) => {
   const hex = createHash("sha1").update(name).digest("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
@@ -116,20 +112,17 @@ const musicbrainz: Pick<MusicbrainzClient, "getArtists" | "getAppleMusicArtistId
 
 const listenbrainz: Pick<ListenbrainzClient, "getSimilar" | "getPopularity"> = {
   getSimilar: async (mbids) => {
-    const bySeed = new Map<string, { mbid: string; name: string; disambiguation: null; score: number }[]>();
+    const bySeed = new Map<string, { mbid: string; name: string; disambiguation: string | null; score: number }[]>();
     for (const seed of mbids) {
-      const names =
+      const list =
         seed === RADIOHEAD.mbid
-          ? (await recorded.getSimilar(RADIOHEAD.name)).map((s) => s.name)
-          : Array.from({ length: 12 }, (_, i) => `${NAMES.get(seed)} Circle ${i + 1}`);
-      bySeed.set(
-        seed,
-        names.map((name, i) => {
-          const mbid = fakeMbid(name);
-          NAMES.set(mbid, name);
-          return { mbid, name, disambiguation: null, score: 1000 - i * 10 };
-        }),
-      );
+          ? ((await recorded.getSimilar([RADIOHEAD.mbid])).get(RADIOHEAD.mbid) ?? [])
+          : Array.from({ length: 12 }, (_, i) => {
+              const name = `${NAMES.get(seed)} Circle ${i + 1}`;
+              return { mbid: fakeMbid(name), name, disambiguation: null, score: 1000 - i * 10 };
+            });
+      for (const a of list) NAMES.set(a.mbid, a.name);
+      bySeed.set(seed, list);
     }
     return bySeed;
   },

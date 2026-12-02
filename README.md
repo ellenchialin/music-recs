@@ -10,32 +10,32 @@ Pick up to three artists you love and get ten records to flip through, each with
 
 ## Features
 
-- **Seed artists**: type-ahead search backed by Last.fm, with misspelled lookalikes filtered out (for example "radıohead" with a dotless ı). Choose 1–3 artists; they're remembered in the browser.
-- **Or describe a vibe**: "By vibe" on the home page takes a sentence ("like Tame Impala, but for running", "lazy jazz for a rainy afternoon"). An AI agent looks up artists on Last.fm, each lookup shown as it happens, and suggests 1–3 to start from, each with a one-line why. They become your picks: remove any you don't want, then Recommend.
+- **Seed artists**: type-ahead search backed by MusicBrainz, with each match's disambiguation line under its name, so you pick the right Jungle or Steve Lacy. Choose 1–3 artists; they're remembered in the browser.
+- **Or describe a vibe**: "By vibe" on the home page takes a sentence ("like Tame Impala, but for running", "lazy jazz for a rainy afternoon"). An AI agent looks up artists on MusicBrainz and ListenBrainz, each lookup shown as it happens, and suggests 1–3 to start from, each with a one-line why. They become your picks: remove any you don't want, then Recommend.
 - **A crate of records**: ten recommendations shown like flipping through a record crate. Swipe, drag, click the side covers or use the arrow keys. Each record shows the artist, a representative track, which of your artists it's similar to, and a round play button for the preview.
 - **Mainstream ↔ obscure**: a three-stop setting (Obscure / Balanced / Mainstream) re-ranks the records by how many listeners each artist has, while staying among the most similar ones. Explore, the reasons and the Taste Check keep the setting.
 - **Explore from here**: dig from any record into artists similar to it, up to three levels deep. Each level excludes everything shown before, so you always get new names. A breadcrumb (`Home › Tame Impala + Kokoroko › Pond`) goes back to any level instantly, without refetching.
-- **Shareable URLs**: the URL is the single source of truth (`/recommendations?seed=…&explore=…&popularity=…`), so reload, Back and shared links all show the same screen, rendered on the server, with a link preview (Open Graph) for chat apps and social sites.
-- **Graceful gaps**: no preview in any store shows "No preview" with an Apple Music link; a temporary iTunes error affects only that record and offers a retry; an unknown artist suggests similar names.
+- **Shareable URLs**: the URL is the single source of truth (`/recommendations?seed=…&mbid=…&explore=…&popularity=…`, each name paired with its MusicBrainz ID), so reload, Back and shared links all show the same screen, rendered on the server, with a link preview (Open Graph) for chat apps and social sites.
+- **Graceful gaps**: no preview in any store shows "No preview" with an Apple Music link; a temporary iTunes error affects only that record and offers a retry; a link with only a name asks which artist it meant.
 - **Taste Check** ("Fit your taste?" on the recommendations page): a blind test. Listen to three unnamed songs, rate each 1–5, then see which were picked for you and which were random picks from the same genre. Results feed the eval below.
 - **Public results** ([`/stats`](https://musicrecs.ellenchen.dev/stats)): everyone's ratings so far, led by one number (how much higher picked songs scored), with the same numbers per popularity setting and per algorithm version. It links back to your own recommendations.
 - **One screen, every size**: both pages fit exactly one viewport from a 320px phone to a 1920px desktop, with motion that respects the system's reduced-motion setting.
 
 ## How it works
 
-![Architecture: Nuxt pages call API routes (rate limit, zod, Server-Sent Events). Four services read and write a Postgres cache on Neon, which calls Last.fm and iTunes on a miss: Recommendations builds the list, Reasons streams optional AI reasons from Claude Haiku, the By vibe agent lets Claude Haiku choose Last.fm lookups to find artists, and the Taste Check runs the blind test](docs/diagrams/architecture.png)
+![Architecture: Nuxt pages call API routes (rate limit, zod, Server-Sent Events). Four services read and write a Postgres cache on Neon, which calls MetaBrainz (MusicBrainz and ListenBrainz) and iTunes on a miss: Recommendations builds the list, Reasons streams optional AI reasons from Claude Haiku, the By vibe agent lets Claude Haiku choose MusicBrainz and ListenBrainz lookups to find artists, and the Taste Check runs the blind test](docs/diagrams/architecture.png)
 
 <sub>Source: [`docs/diagrams/architecture.html`](docs/diagrams/architecture.html), drawn with the [diagram-design](https://github.com/cathrynlavery/diagram-design) skill in the site's own colors.</sub>
 
-1. **Similar artists**: for each seed, take Last.fm's similar-artists list (cached in Postgres for 30 days).
+1. **Similar artists**: for each seed, take ListenBrainz's similar-artists list, built from what its listeners play together (cached in Postgres for 30 days). Every artist is identified by its MusicBrainz ID, so two artists with one name never mix.
 2. **Merge by rank**: combine the lists with Reciprocal Rank Fusion, a common way search engines merge ranked lists. Rank *r* in a seed's list scores `1 / (5 + r)`, summed across seeds. Using ranks instead of raw similarity scores keeps one seed from taking most of the spots, while artists similar to several seeds still rank highest.
-3. **Exclude**: drop the seeds themselves (matched by normalized name or MusicBrainz ID), plus everything already shown when exploring.
-4. **Popularity** (optional): Obscure or Mainstream looks up Last.fm listener counts for the 30 most similar candidates and re-ranks them by rank again: similarity rank plus popularity rank, the latter weighted double. Balanced is the plain ranking and makes no extra calls.
-5. **Previews**: for each of the top 10, take Last.fm's top track and find it on iTunes, trying the Taiwan, US and Japan stores in turn (stores localize artist names, e.g. BoA is 寶兒 in Taiwan). A small tiered matcher prefers the original title, then a version of it, and never a different artist's song. The list doesn't wait for this: it answers with cached previews, and the page asks `/api/previews` once for all the rest, which streams each one back as it's found, nearest record first, while the Play button shows a spinner.
+3. **Exclude**: drop the seeds themselves (by MusicBrainz ID), plus everything already shown when exploring.
+4. **Popularity** (optional): Obscure or Mainstream looks up ListenBrainz listener counts for the 30 most similar candidates and re-ranks them by rank again: similarity rank plus popularity rank, the latter weighted double. Balanced is the plain ranking and makes no extra calls.
+5. **Previews**: for each of the top 10, find the artist on iTunes (through MusicBrainz's Apple Music link, or else an iTunes artist search checked against the artist's MusicBrainz genres) and take that artist's most popular song with a preview, trying the Taiwan, US and Japan stores in turn. One iTunes lookup per store covers the whole list. The list doesn't wait for this: it answers with cached previews, and the page asks `/api/previews` once for all the rest, which streams each one back as it's found, nearest record first, while the Play button shows a spinner.
 
 6. **Reasons**: once the records are on screen, Claude Haiku 5.5 writes a one-line reason for each, marked "AI", in one call per list, streamed to the page so each reason shows as soon as it's written, the record on screen first. It's told to describe the sound rather than biography and to answer null when unsure; reasons are cached per seed set and capped at 300 calls a day site-wide. Every outcome has its own line: "Finding the words…" while writing, "Similar to …" when the model had nothing it was sure of, a note when the day's AI calls are used up, and a Retry that asks again only for the records still missing when the stream fails or takes too long.
 
-**By vibe** works differently: Claude Haiku 5.5 runs as an agent with four read-only Last.fm tools (search, artist tags and listeners, similar artists, top artists for a tag) and one way to finish (`suggest_artists`). The server runs each lookup it asks for and streams every step to the page. It may only suggest artists its lookups returned, so every suggestion is a real Last.fm artist; an invented name goes back to it for another try. Each run gets at most six lookups, 30 seconds and a share of a daily cap, and stops when the visitor does.
+**By vibe** works differently: Claude Haiku 5.5 runs as an agent with four read-only tools over MusicBrainz and ListenBrainz (search, artist tags and listeners, similar artists, top artists for a genre) and one way to finish (`suggest_artists`). The server runs each lookup it asks for and streams every step to the page. It names artists by MusicBrainz ID and may only suggest IDs its lookups returned, so every suggestion is a real, unambiguous artist; anything else goes back to it for another try. Each run gets at most six lookups, 30 seconds and a share of a daily cap, and stops when the visitor does.
 
 Every result is tagged with an algorithm version, and every Taste Check round with its popularity setting, so blind-test ratings can compare both.
 
@@ -43,7 +43,7 @@ Every result is tagged with an algorithm version, and every Taste Check round wi
 
 Recommendations are easy to show and hard to prove, so the site measures itself.
 
-1. **A fair opponent**: each round mixes one or two recommended songs with popular songs from the seeds' most common Last.fm genre tag (its chart cached for 30 days), so recommendations can't win just by being the right style.
+1. **A fair opponent**: each round mixes one or two recommended songs with popular songs from the seeds' most common genre on MusicBrainz's curated genre list (its most-listened artists cached for 30 days), so recommendations can't win just by being the right style. Random picks never include a seed or recommended artist, or the same song twice.
 2. **Blind**: names and covers stay hidden until you've rated all three; which songs were recommended never leaves the server before that.
 3. **One visitor, one vote**: each visitor's own difference (recommended average − random average) is computed first and then averaged across visitors, so one person playing twenty rounds counts once.
 4. **Honest uncertainty**: a 95% confidence interval (Student's t) decides what the page says. Until it excludes zero, it says there's no clear difference yet.
@@ -68,9 +68,9 @@ Recommended songs scored about one point higher on a five-point scale, and the w
 | State | **Pinia**, **VueUse** | Seeds in a small store synced to localStorage (with an SSR-safe hydration fix) |
 | Styling | **Tailwind CSS v4** | Design tokens in one `@theme` block; custom `short` / `tall` / `wide` variants keep responsive rules from competing, with no `!important` |
 | Motion | **Motion for Vue** (`motion-v`) | Springs, layout animations and enter/exit transitions that CSS transitions can't do, plus a View Transition that morphs the turntable between pages |
-| Database | **Postgres 17** + **Drizzle ORM** | Caches Last.fm and iTunes data and stores rate-limit counters. Docker locally, Neon in production |
+| Database | **Postgres 17** + **Drizzle ORM** | Caches MusicBrainz, ListenBrainz and iTunes data and stores rate-limit counters. Docker locally, Neon in production |
 | Validation | **zod** | Every external API response and every request is validated and reshaped at the boundary, so bad data never reaches the algorithm |
-| Data | **Last.fm API**, **iTunes Search API** | No user sign-in needed. Spotify was ruled out: its development mode now allows only a few users. Deezer was ruled out: it isn't available in Taiwan |
+| Data | **MusicBrainz**, **ListenBrainz**, **iTunes Search API** | Free, no keys and no user sign-in. Last.fm was the first source until it put its API behind a paid plan (December 2026). Spotify was ruled out: its development mode allows only a few users. Deezer was ruled out: its terms forbid local copies and use with AI |
 | Tests | **Vitest** + `@nuxt/test-utils`, **Playwright** | Three Vitest projects: pure functions in Node, database tests against a real Postgres, components in happy-dom. Playwright drives the production build in Chromium through the three main flows (pick an artist and hear a preview, Explore, the Taste Check), with the cache seeded from recorded fixtures so no outside API is called |
 | Hosting | **Vercel** + **Neon** | Serverless deploys with a managed Postgres |
 
@@ -80,7 +80,7 @@ Recommended songs scored about one point higher on a five-point scale, and the w
 - **Show the list, then fill it in**: an uncached recommendation used to take 4–5 s because every preview was looked up before answering. Now the records appear in about 2 s (1.1 s of it the turntable animation) and each preview follows on its own.
 - **Caching that won't lie**: "iTunes has no preview" is cached (so we don't ask again for 30 days); "iTunes is down" is not (so the preview comes back when it recovers).
 - **Rate limiting**: fixed one-minute windows counted atomically in Postgres, because serverless instances don't share memory. IPv6 clients are grouped by /64, `x-forwarded-for` is trusted only behind Vercel's proxy, and only a salted hash of the IP is stored.
-- **Protecting upstream APIs**: one uncached recommendation can make dozens of Last.fm and iTunes calls, so there's also a site-wide per-minute budget for each API and a circuit breaker that backs off iTunes for five minutes when it starts throttling.
+- **Protecting upstream APIs**: MusicBrainz allows about one request a second for the whole site, so calls are batched (one request for every stale artist), there's a site-wide per-minute budget for each API, each visitor gets a quarter of the MusicBrainz budget so no one can lock others out, and a circuit breaker backs off iTunes for five minutes when it starts throttling.
 - **Security**: in production, a Content Security Policy, `frame-ancestors 'none'` against clickjacking, `nosniff`, a referrer policy and HSTS. Media URLs from iTunes must be https. The Taste Check's POSTs refuse other origins (CSRF), a round can be rated once, and another visitor's round answers 404.
 - **Privacy**: no accounts and no personal data. Your chosen artists are stored only in your browser. The Taste Check uses an anonymous random ID in an `httpOnly` cookie; the server keeps salted IP hashes for rate limiting and deletes them after about an hour.
 
@@ -99,13 +99,13 @@ Every decision is logged in [`docs/ai-log.md`](docs/ai-log.md), with Claude's su
 
 ## Running it locally
 
-Requirements: Node 24, pnpm, Docker, and a free [Last.fm API key](https://www.last.fm/api/account/create).
+Requirements: Node 24, pnpm and Docker. MusicBrainz, ListenBrainz and iTunes need no keys.
 
 ```bash
 cp .env.example .env
 ```
 
-Fill in `LASTFM_API_KEY`, and generate a salt for `RATE_LIMIT_SALT`. `ANTHROPIC_API_KEY` is optional: without it the AI reasons are off and records show "Similar to …".
+Generate a salt for `RATE_LIMIT_SALT`. `ANTHROPIC_API_KEY` is optional: without it the AI reasons are off and records show "Similar to …".
 
 ```bash
 openssl rand -hex 32
@@ -138,7 +138,8 @@ Open http://localhost:3000.
 | `pnpm test:smoke` | Times each step on the live site (desktop and a throttled phone) against budgets from Core Web Vitals and Nielsen's response-time limits. Also runs in GitHub Actions after each production deploy and weekly |
 | `pnpm typecheck` / `pnpm lint` | Type check and lint |
 | `pnpm db:studio` | Browse the cached data in Drizzle Studio |
-| `pnpm record:lastfm` / `pnpm record:itunes` | Re-record API fixtures from the real APIs |
+| `pnpm record:musicbrainz` / `pnpm record:listenbrainz` / `pnpm record:itunes` | Re-record API fixtures from the real APIs |
+| `pnpm record:genres` | Re-record MusicBrainz's genre list, where the Taste Check's genres come from |
 | `pnpm record:reasons` | Ask Claude for real reasons to check the prompt, and re-record its fixture (needs `ANTHROPIC_API_KEY`; costs a fraction of a cent) |
 
 ## Project structure
@@ -150,9 +151,10 @@ app/                 Vue pages, components, composables and stores
 server/
   api/               HTTP routes: validation, rate limiting, error mapping
   services/          Wiring: recommendations, rate limits, external API budgets
-  cache/             Cache-aside over Postgres for Last.fm and iTunes data
+  cache/             Cache-aside over Postgres for MusicBrainz, ListenBrainz and iTunes data
   utils/recommend/   The recommendation algorithm (pure functions)
-  lastfm/, itunes/   API clients with zod schemas and recorded fixtures
+  musicbrainz/, listenbrainz/, itunes/
+                     API clients with zod schemas and recorded fixtures
   db/                Drizzle schema and generated migrations
 shared/              Types and helpers used by both sides
 docs/                Decision log, concept notes, exercises
@@ -160,10 +162,10 @@ docs/                Decision log, concept notes, exercises
 
 ## What's next
 
-- **More eval data**: keep the results table current as more people play, and compare algorithm versions once there's a v3.
+- **More eval data**: keep the results table current as more people play, and compare v3 (MusicBrainz and ListenBrainz) with v2 (Last.fm) once v3 has enough rounds.
 
 ## Credits
 
-Artist data from [Last.fm](https://www.last.fm/). Previews and covers from the [iTunes Search API](https://performance-partners.apple.com/search-api). Non-commercial use.
+Artist data from [MusicBrainz](https://musicbrainz.org/) and listening data from [ListenBrainz](https://listenbrainz.org/), both by the MetaBrainz Foundation. Previews and covers from the [iTunes Search API](https://performance-partners.apple.com/search-api). Non-commercial use. Results for algorithm v2 were measured on [Last.fm](https://www.last.fm/) data.
 
 The code is under the [MIT License](LICENSE); the music data, previews and covers belong to their owners and aren't covered by it.

@@ -1,371 +1,308 @@
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../db/client";
-import { ItunesError, type ItunesClient } from "../itunes/client";
-import type { ItunesTrack } from "../itunes/schemas";
-import { LastfmError, type LastfmClient } from "../lastfm/client";
-import type { ArtistSearchResult } from "../lastfm/schemas";
-import { normalizeArtistName } from "../../shared/utils/normalize-artist-name";
-import { ALGO_VERSION } from "../utils/recommend/recommend";
-import { SeedNotFoundError, getPreview, getRecommendations, streamPreviews, type PreviewEvent } from "./recommendations";
+import { ItunesError } from "../itunes/client";
+import type { ItunesSong } from "../itunes/schemas";
+import { SeedNotFoundError, getRecommendations, streamPreviews, type PreviewEvent } from "./recommendations";
 
 const db = getDb();
-const now = new Date("2026-11-04T12:00:00Z");
+const now = new Date("2026-12-03T12:00:00Z");
 
-// A small fake world both fake clients answer from, counting calls
-type FakeArtist = { name: string; mbid?: string; similar?: [string, number][]; top?: string; listeners?: number };
-type FakePreview = "found" | "none" | "error";
+// Readable fake MBIDs: id(1) = 00000000-0000-4000-8000-000000000001
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-function fakeWorld(
-  artists: FakeArtist[],
-  { previews = {}, search = [] }: { previews?: Record<string, FakePreview>; search?: ArtistSearchResult[] } = {},
-) {
-  const calls = { lastfm: 0, itunes: 0 };
-  const find = (name: string) => artists.find((a) => normalizeArtistName(a.name) === normalizeArtistName(name));
-  const notFound = () => new LastfmError("The artist you supplied could not be found", 200, 6);
+type FakeArtist = {
+  name: string;
+  tags?: string[];
+  similar?: [number, number][];
+  listeners?: number;
+  song?: "found" | "none" | "error";
+  linkFails?: boolean;
+};
 
-  const lastfm: Pick<LastfmClient, "getInfo" | "getSimilar" | "getTopTracks" | "searchArtists"> = {
-    getInfo: async (name) => {
-      calls.lastfm++;
-      const a = find(name);
-      if (!a) throw notFound();
-      return { name: a.name, mbid: a.mbid ?? null, listeners: a.listeners ?? 1000, tags: [] };
-    },
-    getSimilar: async (name) => {
-      calls.lastfm++;
-      return (find(name)?.similar ?? []).map(([n, match]) => ({ name: n, mbid: null, match }));
-    },
-    getTopTracks: async (name) => {
-      calls.lastfm++;
-      const top = find(name)?.top ?? `${name} Hit`;
-      return [{ name: top, mbid: null, playcount: 1, listeners: 1 }];
-    },
-    searchArtists: async () => {
-      calls.lastfm++;
-      return search;
+// A fake world every fake client answers from, keyed by MBID number; each call is recorded
+function fakeWorld(artists: Record<number, FakeArtist>) {
+  const calls: string[] = [];
+  const byMbid = new Map(Object.entries(artists).map(([n, a]) => [id(Number(n)), { ...a, n: Number(n) }]));
+  const songFor = (n: number): ItunesSong => ({
+    id: 1000 + n,
+    name: `${byMbid.get(id(n))!.name} Hit`,
+    artist: byMbid.get(id(n))!.name,
+    artistId: n,
+    album: null,
+    previewUrl: `https://audio.example/${n}.m4a`,
+    artworkUrl: "https://art.example/600x600bb.jpg",
+  });
+
+  return {
+    calls,
+    deps: {
+      db,
+      now,
+      musicbrainz: {
+        getArtists: async (mbids: string[]) => {
+          calls.push(`mb artists ${mbids.length}`);
+          return new Map(
+            mbids.flatMap((m) => {
+              const a = byMbid.get(m);
+              return a ? [[m, { mbid: m, name: a.name, disambiguation: null, score: 100, tags: a.tags ?? [] }] as const] : [];
+            }),
+          );
+        },
+        // The iTunes artist ID is the fake artist's number
+        getAppleMusicArtistId: async (mbid: string) => {
+          calls.push("mb apple");
+          if (byMbid.get(mbid)?.linkFails) throw new Error("MusicBrainz 503");
+          return byMbid.get(mbid)?.n ?? null;
+        },
+      },
+      listenbrainz: {
+        getSimilar: async (mbids: string[]) => {
+          calls.push(`lb similar ${mbids.length}`);
+          return new Map(
+            mbids.map((m) => [
+              m,
+              (byMbid.get(m)?.similar ?? []).map(([n, score]) => ({ mbid: id(n), name: byMbid.get(id(n))!.name, disambiguation: null, score })),
+            ]),
+          );
+        },
+        getPopularity: async (mbids: string[]) => {
+          calls.push(`lb popularity ${mbids.length}`);
+          return new Map(mbids.map((m) => [m, { listeners: byMbid.get(m)?.listeners ?? 0, listens: 0 }]));
+        },
+      },
+      itunes: {
+        searchArtists: async () => {
+          calls.push("itunes artists");
+          return [];
+        },
+        // Like iTunes: one request for several artists; a failing artist fails the whole request
+        lookupSongs: async (artistIds: number[]) => {
+          calls.push(`itunes songs ${artistIds.length}`);
+          const modes = artistIds.map((n) => byMbid.get(id(n))?.song ?? "found");
+          if (modes.includes("error")) throw new ItunesError("song lookup: HTTP 503", 503);
+          return artistIds.filter((_, i) => modes[i] === "found").map(songFor);
+        },
+      },
     },
   };
-
-  // iTunes terms are "artist title"; find the artist by prefix
-  const known = artists.flatMap((a) => [a.name, ...(a.similar ?? []).map(([n]) => n)]);
-  const itunes: Pick<ItunesClient, "searchTracks"> = {
-    searchTracks: async (term) => {
-      calls.itunes++;
-      const artist = known.find((n) => term.startsWith(`${n} `)) ?? "";
-      const mode = previews[artist] ?? "found";
-      if (mode === "error") throw new ItunesError("search: HTTP 403, response is not JSON", 403);
-      if (mode === "none") return [];
-      const title = term.slice(artist.length + 1);
-      const track: ItunesTrack = {
-        id: 1,
-        name: title,
-        artist: term.slice(0, term.length - title.length - 1),
-        album: null,
-        previewUrl: `https://audio.example/${encodeURIComponent(term)}.m4a`,
-        artworkUrl: "https://art.example/600x600bb.jpg",
-      };
-      return [track];
-    },
-  };
-  return { lastfm, itunes, calls };
 }
 
-// Tame Impala and Kokoroko as seeds; both are similar to Khruangbin
-const world = (options?: Parameters<typeof fakeWorld>[1]) =>
-  fakeWorld(
-    [
-      { name: "Tame Impala", mbid: "tame", similar: [["Pond", 0.9], ["Khruangbin", 0.5], ["MGMT", 0.6]] },
-      { name: "Kokoroko", mbid: "koko", similar: [["Ezra Collective", 0.8], ["Khruangbin", 0.4]] },
-    ],
-    options,
-  );
+// Tame Impala (1) and Kokoroko (2) as seeds; both are similar to Khruangbin (5)
+const world = (extra: Record<number, FakeArtist> = {}) =>
+  fakeWorld({
+    1: { name: "Tame Impala", similar: [[3, 90], [5, 50], [4, 60]] },
+    2: { name: "Kokoroko", similar: [[6, 80], [5, 40]] },
+    3: { name: "Pond", listeners: 10 },
+    4: { name: "MGMT", listeners: 5000 },
+    5: { name: "Khruangbin", listeners: 3000 },
+    6: { name: "Ezra Collective", listeners: 800 },
+    ...extra,
+  });
 
 beforeEach(async () => {
-  await db.execute(sql`truncate artists, tracks restart identity cascade`);
+  await db.execute(sql`truncate mb_artists cascade`);
 });
 
 describe("getRecommendations", () => {
-  it("recommends artists with a preview for each card", async () => {
-    const { lastfm, itunes } = world();
+  it("merges the seeds' similar artists by MBID and labels the list v3", async () => {
+    const w = world();
 
-    const result = await getRecommendations({ db, lastfm, itunes, now }, { seeds: ["tame impala", "Kokoroko"] });
+    const result = await getRecommendations(w.deps, { seeds: [id(1), id(2)], previews: "cached" });
 
-    expect(result.algoVersion).toBe(ALGO_VERSION);
+    expect(result.algoVersion).toBe("v3");
     expect(result.seeds).toEqual(["Tame Impala", "Kokoroko"]);
-    // Khruangbin is #3 and #2 for the two seeds, so it beats each seed's #1; ties sort by name
-    expect(result.recommendations.map((r) => r.artist)).toEqual(["Khruangbin", "Ezra Collective", "Pond", "MGMT"]);
-    expect(result.recommendations[0]).toEqual({
-      artist: "Khruangbin",
-      score: expect.closeTo(1 / 8 + 1 / 7, 6),
-      sources: ["Tame Impala", "Kokoroko"],
-      track: { title: "Khruangbin Hit", artworkUrl: "https://art.example/600x600bb.jpg" },
-      preview: { status: "available", url: expect.stringMatching(/^https:\/\/audio\.example\//) },
+    expect(result.recommendations.map((r) => [r.artist, r.mbid])).toEqual([
+      ["Khruangbin", id(5)],
+      ["Ezra Collective", id(6)],
+      ["Pond", id(3)],
+      ["MGMT", id(4)],
+    ]);
+    expect(result.recommendations[0]!.sources).toEqual(["Tame Impala", "Kokoroko"]);
+  });
+
+  // Names are ambiguous: two artists called Steve Lacy stay two records
+  it("keeps same-name artists apart", async () => {
+    const w = fakeWorld({
+      1: { name: "Thundercat", similar: [[7, 90]] },
+      2: { name: "Don Cherry", similar: [[8, 90]] },
+      7: { name: "Steve Lacy" },
+      8: { name: "Steve Lacy" },
     });
+
+    const result = await getRecommendations(w.deps, { seeds: [id(1), id(2)], previews: "cached" });
+
+    expect(result.recommendations.map((r) => r.mbid).sort()).toEqual([id(7), id(8)]);
   });
 
-  it("marks a card unavailable when no store has the track", async () => {
-    const { lastfm, itunes } = world({ previews: { Pond: "none" } });
+  it("never recommends a seed, and leaves out the MBIDs to exclude", async () => {
+    const w = world({ 1: { name: "Tame Impala", similar: [[2, 99], [3, 90], [4, 60]] } });
 
-    const result = await getRecommendations({ db, lastfm, itunes, now }, { seeds: ["Tame Impala"] });
+    const result = await getRecommendations(w.deps, { seeds: [id(1)], exclude: [id(3)], previews: "cached" });
 
-    const pond = result.recommendations.find((r) => r.artist === "Pond");
-    expect(pond?.track).toEqual({ title: "Pond Hit", artworkUrl: null });
-    expect(pond?.preview).toEqual({ status: "unavailable" });
+    expect(result.recommendations.map((r) => r.artist)).toEqual(["Kokoroko", "MGMT"]);
+    const again = await getRecommendations(w.deps, { seeds: [id(1), id(2)], previews: "cached" });
+    expect(again.recommendations.map((r) => r.artist)).not.toContain("Kokoroko");
   });
 
-  it("isolates a preview error to its own card", async () => {
-    const { lastfm, itunes } = world({ previews: { Pond: "error" } });
+  it("counts a seed entered twice once", async () => {
+    const w = world();
 
-    const result = await getRecommendations({ db, lastfm, itunes, now }, { seeds: ["Tame Impala"] });
-
-    const byArtist = Object.fromEntries(result.recommendations.map((r) => [r.artist, r.preview.status]));
-    expect(byArtist).toEqual({ Pond: "error", MGMT: "available", Khruangbin: "available" });
-    expect(result.recommendations.find((r) => r.artist === "Pond")?.track).toBeNull();
-  });
-
-  it("answers a repeated query from the cache alone", async () => {
-    const { lastfm, itunes, calls } = world();
-    await getRecommendations({ db, lastfm, itunes, now }, { seeds: ["Tame Impala", "Kokoroko"] });
-    calls.lastfm = 0;
-    calls.itunes = 0;
-
-    await getRecommendations({ db, lastfm, itunes, now }, { seeds: ["Tame Impala", "Kokoroko"] });
-
-    expect(calls).toEqual({ lastfm: 0, itunes: 0 });
-  });
-
-  it("ignores a seed entered twice", async () => {
-    const { lastfm, itunes } = world();
-
-    const result = await getRecommendations({ db, lastfm, itunes, now }, { seeds: ["Tame Impala", " tame impala"] });
+    const result = await getRecommendations(w.deps, { seeds: [id(1), id(1)], previews: "cached" });
 
     expect(result.seeds).toEqual(["Tame Impala"]);
-    expect(result.recommendations[0]).toMatchObject({ artist: "Pond", score: expect.closeTo(1 / 6, 6) });
+    expect(result.recommendations[0]!.sources).toEqual(["Tame Impala"]);
   });
 
-  it("suggests similar names when a seed is not found", async () => {
-    const { lastfm, itunes } = world({
-      search: [
-        { name: "Tame Impala", mbid: "tame", listeners: 3_000_000 },
-        { name: "Tame lmpala", mbid: null, listeners: 42 },
-      ],
-    });
+  it("throws SeedNotFoundError for an MBID MusicBrainz doesn't know", async () => {
+    const w = world();
 
-    const err = await getRecommendations({ db, lastfm, itunes, now }, { seeds: ["Kokoroko", "Tame Impalla"] }).catch(
-      (e: unknown) => e,
-    );
+    const error = await getRecommendations(w.deps, { seeds: [id(1), id(99)] }).catch((e: unknown) => e);
 
-    expect(err).toBeInstanceOf(SeedNotFoundError);
-    expect(err).toMatchObject({ seed: "Tame Impalla", suggestions: ["Tame Impala"] });
+    expect(error).toBeInstanceOf(SeedNotFoundError);
+    expect(error).toMatchObject({ seed: id(99) });
   });
 
-  it("leaves out the artists to exclude", async () => {
-    const { lastfm, itunes } = world();
+  it("waits for each record's song when asked to", async () => {
+    const w = world({ 6: { name: "Ezra Collective", song: "none" } });
 
-    const result = await getRecommendations(
-      { db, lastfm, itunes, now },
-      { seeds: ["Tame Impala"], exclude: ["pond", "Khruangbin "] },
-    );
+    const result = await getRecommendations(w.deps, { seeds: [id(1), id(2)], previews: "wait" });
 
-    expect(result.recommendations.map((r) => r.artist)).toEqual(["MGMT"]);
-  });
-});
-
-// The page shows the records first and fills previews in one by one, so it asks only for what's cached
-describe("getRecommendations with cached previews only", () => {
-  it("returns every card without looking up previews that aren't cached", async () => {
-    const { lastfm, itunes, calls } = world();
-
-    const result = await getRecommendations({ db, lastfm, itunes, now }, { seeds: ["Tame Impala"], previews: "cached" });
-
-    expect(result.recommendations.map((r) => [r.artist, r.track, r.preview])).toEqual([
-      ["Pond", null, { status: "pending" }],
-      ["MGMT", null, { status: "pending" }],
-      ["Khruangbin", null, { status: "pending" }],
-    ]);
-    // Only the seed's info and similar list
-    expect(calls).toEqual({ lastfm: 2, itunes: 0 });
+    const khruangbin = result.recommendations.find((r) => r.artist === "Khruangbin")!;
+    expect(khruangbin.track).toEqual({ title: "Khruangbin Hit", artworkUrl: "https://art.example/600x600bb.jpg" });
+    expect(khruangbin.preview).toEqual({ status: "available", url: "https://audio.example/5.m4a" });
+    expect(result.recommendations.find((r) => r.artist === "Ezra Collective")).toMatchObject({ track: null, preview: { status: "unavailable" } });
   });
 
-  it("includes previews that are already cached", async () => {
-    const { lastfm, itunes } = world();
-    await getPreview({ db, lastfm, itunes, now }, "MGMT");
+  it("gives one record an error preview when its lookup fails, without failing the list", async () => {
+    const w = world({ 3: { name: "Pond", linkFails: true } });
 
-    const result = await getRecommendations({ db, lastfm, itunes, now }, { seeds: ["Tame Impala"], previews: "cached" });
+    const result = await getRecommendations(w.deps, { seeds: [id(1), id(2)], previews: "wait" });
 
-    const byArtist = Object.fromEntries(result.recommendations.map((r) => [r.artist, r.preview.status]));
-    expect(byArtist).toEqual({ Pond: "pending", MGMT: "available", Khruangbin: "pending" });
+    expect(result.recommendations.find((r) => r.artist === "Pond")).toMatchObject({ track: null, preview: { status: "error" } });
+    expect(result.recommendations.find((r) => r.artist === "MGMT")?.preview.status).toBe("available");
   });
-});
 
-describe("getRecommendations with the popularity slider", () => {
-  // Most similar first; "Unlisted" has no Last.fm page, so its listener lookup fails
-  const sliderWorld = () =>
-    fakeWorld([
-      { name: "Seed", similar: [["Niche", 0.9], ["Middle", 0.8], ["Huge", 0.7], ["Unlisted", 0.6]] },
-      { name: "Niche", listeners: 900 },
-      { name: "Middle", listeners: 80_000 },
-      { name: "Huge", listeners: 5_000_000 },
-    ]);
-  const artistsOf = (result: Awaited<ReturnType<typeof getRecommendations>>) => result.recommendations.map((r) => r.artist);
+  // Review S1: the site-wide iTunes budget is 20 a minute
+  it("looks up every record's song in one iTunes request", async () => {
+    const w = world();
 
-  it("puts widely heard artists first for mainstream and little-heard ones first for obscure", async () => {
-    const { lastfm, itunes } = sliderWorld();
-    const deps = { db, lastfm, itunes, now };
+    await getRecommendations(w.deps, { seeds: [id(1), id(2)], previews: "wait" });
 
-    const mainstream = await getRecommendations(deps, { seeds: ["Seed"], popularity: "mainstream", previews: "cached" });
-    const obscure = await getRecommendations(deps, { seeds: ["Seed"], popularity: "obscure", previews: "cached" });
+    expect(w.calls.filter((c) => c.startsWith("itunes"))).toEqual(["itunes songs 4"]);
+  });
 
-    // The artist without a listener count stays in the list, after the others
-    expect(artistsOf(mainstream)).toEqual(["Huge", "Middle", "Niche", "Unlisted"]);
-    expect(artistsOf(obscure)).toEqual(["Niche", "Middle", "Huge", "Unlisted"]);
+  it("answers with error previews when the song lookup fails, rather than failing the list", async () => {
+    const w = world({ 3: { name: "Pond", song: "error" } });
+
+    const result = await getRecommendations(w.deps, { seeds: [id(1), id(2)], previews: "wait" });
+
+    expect(result.recommendations.map((r) => r.preview.status)).toEqual(["error", "error", "error", "error"]);
+  });
+
+  it("answers with cached songs only, leaving the rest pending, when previews are 'cached'", async () => {
+    const w = world();
+    await getRecommendations(w.deps, { seeds: [id(1)], previews: "wait" });
+    w.calls.length = 0;
+
+    const result = await getRecommendations(w.deps, { seeds: [id(1), id(2)], previews: "cached" });
+
+    expect(result.recommendations.find((r) => r.artist === "Pond")?.preview.status).toBe("available");
+    expect(result.recommendations.find((r) => r.artist === "Ezra Collective")?.preview).toEqual({ status: "pending" });
+    expect(w.calls.filter((c) => c.startsWith("itunes") || c === "mb apple")).toEqual([]);
+  });
+
+  it("re-orders by ListenBrainz listeners off balanced, in one popularity call", async () => {
+    const w = world();
+
+    const mainstream = await getRecommendations(w.deps, { seeds: [id(1), id(2)], previews: "cached", popularity: "mainstream" });
+
     expect(mainstream.popularity).toBe("mainstream");
+    expect(mainstream.recommendations.map((r) => r.artist)).toEqual(["Khruangbin", "MGMT", "Ezra Collective", "Pond"]);
+    expect(w.calls.filter((c) => c.startsWith("lb popularity"))).toEqual(["lb popularity 4"]);
   });
 
-  it("keeps the similarity order and looks up no listener counts when balanced", async () => {
-    const { lastfm, itunes, calls } = sliderWorld();
+  it("keeps the similarity order when listener counts can't be fetched", async () => {
+    const w = world();
+    w.deps.listenbrainz.getPopularity = async () => {
+      throw new Error("ListenBrainz down");
+    };
 
-    const result = await getRecommendations({ db, lastfm, itunes, now }, { seeds: ["Seed"], previews: "cached" });
+    const result = await getRecommendations(w.deps, { seeds: [id(1), id(2)], previews: "cached", popularity: "obscure" });
 
-    expect(artistsOf(result)).toEqual(["Niche", "Middle", "Huge", "Unlisted"]);
-    expect(result.popularity).toBe("balanced");
-    // The seed's info and its similar list, nothing per candidate
-    expect(calls.lastfm).toBe(2);
+    expect(result.recommendations.map((r) => r.artist)).toEqual(["Khruangbin", "Ezra Collective", "Pond", "MGMT"]);
   });
 
-  it("looks up each candidate's listener count once, then answers from the cache", async () => {
-    const { lastfm, itunes, calls } = fakeWorld([
-      { name: "Seed", similar: [["Niche", 0.9], ["Huge", 0.8]] },
-      { name: "Niche", listeners: 900 },
-      { name: "Huge", listeners: 5_000_000 },
-    ]);
-    const deps = { db, lastfm, itunes, now };
-    await getRecommendations(deps, { seeds: ["Seed"], popularity: "mainstream", previews: "cached" });
-    expect(calls.lastfm).toBe(4);
+  // Review E1: a round labelled "mainstream" must be ranked by popularity, or the per-setting
+  // Taste Check stats pool similarity-ranked lists into it
+  it("still re-orders by the cached listener counts when a new artist's lookup fails", async () => {
+    const w = world({ 7: { name: "Mildlife", similar: [[8, 10]] }, 8: { name: "Parcels", listeners: 100 } });
+    // Caches fresh counts for 3–6
+    await getRecommendations(w.deps, { seeds: [id(1), id(2)], previews: "cached", popularity: "mainstream" });
+    w.deps.listenbrainz.getPopularity = async () => {
+      throw new Error("ListenBrainz down");
+    };
 
-    await getRecommendations(deps, { seeds: ["Seed"], popularity: "obscure", previews: "cached" });
+    // A third seed brings in Parcels, who has no count yet
+    const mainstream = await getRecommendations(w.deps, { seeds: [id(1), id(2), id(7)], previews: "cached", popularity: "mainstream" });
 
-    expect(calls.lastfm).toBe(4);
+    expect(mainstream.recommendations.map((r) => r.artist)).toEqual(["Khruangbin", "MGMT", "Ezra Collective", "Pond", "Parcels"]);
   });
 
-  it("chooses among the 30 most similar artists only", async () => {
-    const similar = Array.from({ length: 35 }, (_, i) => [`Artist ${String(i + 1).padStart(2, "0")}`, 1 - i / 100] as [string, number]);
-    const { lastfm, itunes } = fakeWorld([
-      { name: "Seed", similar },
-      ...similar.map(([name], i) => ({ name, listeners: (i + 1) * 1000 })),
-    ]);
+  it("makes no MusicBrainz or ListenBrainz calls on a second request within 30 days", async () => {
+    const w = world();
+    await getRecommendations(w.deps, { seeds: [id(1), id(2)], previews: "cached" });
+    w.calls.length = 0;
 
-    const result = await getRecommendations({ db, lastfm, itunes, now }, { seeds: ["Seed"], popularity: "mainstream", previews: "cached" });
+    await getRecommendations(w.deps, { seeds: [id(1), id(2)], previews: "cached" });
 
-    // Artists 31–35 have the most listeners but aren't similar enough to be considered
-    expect(artistsOf(result)).toHaveLength(10);
-    expect(artistsOf(result)[0]).toBe("Artist 30");
-    for (const name of ["Artist 31", "Artist 35"]) expect(artistsOf(result)).not.toContain(name);
-  });
-});
-
-describe("getPreview", () => {
-  it("looks up one artist's track and preview", async () => {
-    const { lastfm, itunes } = world();
-
-    expect(await getPreview({ db, lastfm, itunes, now }, "Pond")).toEqual({
-      track: { title: "Pond Hit", artworkUrl: "https://art.example/600x600bb.jpg" },
-      preview: { status: "available", url: expect.stringMatching(/^https:\/\/audio\.example\//) },
-    });
-  });
-
-  it("answers from the cache the second time", async () => {
-    const { lastfm, itunes, calls } = world();
-    await getPreview({ db, lastfm, itunes, now }, "Pond");
-    calls.lastfm = 0;
-    calls.itunes = 0;
-
-    await getPreview({ db, lastfm, itunes, now }, "pond ");
-
-    expect(calls).toEqual({ lastfm: 0, itunes: 0 });
-  });
-
-  it("reports an error instead of throwing when the lookup fails", async () => {
-    const { lastfm, itunes } = world({ previews: { Pond: "error" } });
-
-    expect(await getPreview({ db, lastfm, itunes, now }, "Pond")).toEqual({ track: null, preview: { status: "error" } });
+    expect(w.calls).toEqual([]);
   });
 });
 
 describe("streamPreviews", () => {
-  const collect = async (artists: string[], d: Parameters<typeof streamPreviews>[0], signal?: AbortSignal) => {
+  // Fills mb_artists the way a list does, so the records are known
+  async function listed(w: ReturnType<typeof world>) {
+    await getRecommendations(w.deps, { seeds: [id(1), id(2)], previews: "cached" });
+    w.calls.length = 0;
+  }
+
+  it("sends the nearest records' previews first, then the rest, then done", async () => {
+    const w = world();
+    await listed(w);
     const events: PreviewEvent[] = [];
-    await streamPreviews(d, artists, (event) => events.push(event), signal);
-    return events;
-  };
 
-  it("sends each artist's preview, then says it's done", async () => {
-    const { lastfm, itunes } = world();
+    await streamPreviews(w.deps, [id(5), id(6), id(3), id(4)], (e) => events.push(e));
 
-    const events = await collect(["Pond", "MGMT"], { db, lastfm, itunes, now });
-
-    expect(events).toHaveLength(3);
-    expect(events.slice(0, 2).map((e) => e.type === "preview" && e.artist).sort()).toEqual(["MGMT", "Pond"]);
-    expect(events.find((e) => e.type === "preview" && e.artist === "Pond")).toMatchObject({
-      type: "preview",
-      track: { title: "Pond Hit" },
-      preview: { status: "available" },
-    });
-    expect(events.at(-1)).toEqual({ type: "done" });
+    expect(events.map((e) => (e.type === "preview" ? `${e.mbid.slice(-1)} ${e.preview.status}` : e.type))).toEqual([
+      "5 available",
+      "6 available",
+      "3 available",
+      "4 available",
+      "done",
+    ]);
+    expect(w.calls.filter((c) => c.startsWith("itunes"))).toEqual(["itunes songs 3", "itunes songs 1"]);
   });
 
-  // The page sends the nearest records first; looking up three at a time keeps that order roughly
-  it("starts the lookups in the order asked, three at a time", async () => {
-    const started: string[] = [];
-    let running = 0;
-    let most = 0;
-    const { lastfm, itunes } = world();
-    const slowLastfm = {
-      ...lastfm,
-      getTopTracks: async (name: string) => {
-        started.push(name);
-        most = Math.max(most, ++running);
-        await new Promise((r) => setTimeout(r, 10));
-        running--;
-        return lastfm.getTopTracks(name);
-      },
-    };
+  it("answers an MBID we don't know with no preview, without calling anything", async () => {
+    const w = world();
+    const events: PreviewEvent[] = [];
 
-    await collect(["Pond", "MGMT", "Khruangbin", "Ezra Collective", "GUM"], { db, lastfm: slowLastfm, itunes, now });
+    await streamPreviews(w.deps, [id(77)], (e) => events.push(e));
 
-    // The three that start together reach Last.fm in any order (each checks the cache first)
-    expect(started.slice(0, 3).sort()).toEqual(["Khruangbin", "MGMT", "Pond"]);
-    expect(started.slice(3).sort()).toEqual(["Ezra Collective", "GUM"]);
-    expect(most).toBe(3);
+    expect(events).toEqual([{ type: "preview", mbid: id(77), track: null, preview: { status: "unavailable" } }, { type: "done" }]);
+    expect(w.calls).toEqual([]);
   });
 
-  it("sends an error for an artist whose lookup failed, and still sends the rest", async () => {
-    const { lastfm, itunes } = world({ previews: { Pond: "error" } });
-
-    const events = await collect(["Pond", "MGMT"], { db, lastfm, itunes, now });
-
-    expect(events.find((e) => e.type === "preview" && e.artist === "Pond")).toMatchObject({ preview: { status: "error" } });
-    expect(events.find((e) => e.type === "preview" && e.artist === "MGMT")).toMatchObject({ preview: { status: "available" } });
-  });
-
-  // Nobody is reading: don't spend iTunes' budget on the rest
-  it("starts no more lookups once the visitor has gone", async () => {
+  it("stops sending once the visitor has left", async () => {
+    const w = world();
+    await listed(w);
     const left = new AbortController();
-    const started: string[] = [];
-    const { lastfm, itunes } = world();
-    const trackingLastfm = {
-      ...lastfm,
-      getTopTracks: async (name: string) => {
-        started.push(name);
-        if (name === "Pond") left.abort();
-        return lastfm.getTopTracks(name);
-      },
-    };
+    const events: PreviewEvent[] = [];
 
-    const events = await collect(["Pond", "MGMT", "Khruangbin", "Ezra Collective", "GUM"], { db, lastfm: trackingLastfm, itunes, now }, left.signal);
+    await streamPreviews(w.deps, [id(5), id(6), id(3), id(4)], (e) => (events.push(e), left.abort()), left.signal);
 
-    expect(started.sort()).toEqual(["Khruangbin", "MGMT", "Pond"]);
-    expect(events).toEqual([]);
+    expect(events).toHaveLength(1);
   });
 });
 

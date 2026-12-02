@@ -45,7 +45,7 @@ registerEndpoint("/api/recommendations", async (event) => {
   requests.push({ seeds, exclude });
   popularityRequests.push(query.get("popularity"));
   if (throttled) throw createError({ statusCode: 429, statusMessage: "Too many requests, try again in a minute" });
-  if (seeds.includes("Gone")) throw createError({ statusCode: 404, data: { seed: m("Gone"), suggestions: [] } });
+  if (seeds.includes("Gone")) throw createError({ statusCode: 404, data: { seed: m("Gone") } });
   const seed = seeds[0]!;
   const artists =
     seed === "Quiet" ? [] : !exclude.length ? ["Khruangbin", "Nowhere"] : seed === "Nowhere" ? [] : [`${seed} Friend 1`, `${seed} Friend 2`];

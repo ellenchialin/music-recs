@@ -7,6 +7,8 @@ const outDir = new URL("../server/listenbrainz/fixtures/", import.meta.url);
 
 const NUBYA_GARCIA = "42dd1862-7255-47ed-8584-651abce3bf53";
 const JUNGLE = "6bbb3983-ce8a-4971-96e0-7cae73268fc4";
+// The E2E tests' seed artist
+const RADIOHEAD = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
 const SOMBR = "502cf908-9921-48bc-bf0e-265c881c0156"; // on MusicBrainz, no ListenBrainz similarity yet
 const ALGORITHM = "session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30";
 
@@ -19,6 +21,7 @@ const similar = (...mbids: string[]) => {
 
 const cases: { file: string; request: () => Request }[] = [
   { file: "similar-two-artists", request: () => new Request(similar(NUBYA_GARCIA, JUNGLE)) },
+  { file: "similar-radiohead", request: () => new Request(similar(RADIOHEAD)) },
   { file: "similar-no-data", request: () => new Request(similar(SOMBR)) },
   { file: "similar-bad-mbid", request: () => new Request(similar("not-a-uuid")) },
   {

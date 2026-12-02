@@ -3,7 +3,7 @@ import { DEFAULT_POPULARITY, POPULARITY_SETTINGS } from "../../../shared/types/p
 import { logIfUpstreamFailure } from "../../utils/upstream-error";
 import { NotEnoughSongsError, createBlindTest } from "../../services/blind-tests";
 import { MusicbrainzError } from "../../musicbrainz/client";
-import { v3Deps } from "../../services/clients";
+import { musicDeps } from "../../services/clients";
 import { enforceRateLimit, visitorKey } from "../../services/rate-limit";
 import { mbid } from "../../services/recommendations-query";
 import { SeedNotFoundError } from "../../services/recommendations";
@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
   const visitorId = getOrCreateVisitorId(event);
 
   try {
-    return await createBlindTest(v3Deps(visitorKey(event)), { visitorId, seeds, popularity });
+    return await createBlindTest(musicDeps(visitorKey(event)), { visitorId, seeds, popularity });
   } catch (err) {
     if (err instanceof NotEnoughSongsError) {
       throw createError({ statusCode: 422, statusMessage: "Not enough songs with previews for these artists" });

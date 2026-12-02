@@ -743,3 +743,26 @@ The server-side search cache lives in each Vercel instance's memory, so it rarel
 | 5 | A1 (a11y, follow-up): two By vibe picks with the same name get identical "Remove <name>" buttons | Not now | Follow-up | Rare (the agent would have to pick two same-name artists); fix with `aria-describedby` pointing at each pick's reason |
 | 6 | Unproven items (iTunes cost of the fallback, arbitrary agent tags, control genre drifting as charts overwrite `mb_artists.tags`, focus on "Which X?", contrast) | — | Rejected for now | No failing evidence |
 
+## 2026-12-02 · Replacing Last.fm, phase 7: final cleanup
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | The Last.fm-era tables (`artists`, `artist_similar`, `tracks`, `tag_charts`) | Drop them in migration 0012 once no code reads them | Drop them (my pick) | They only cached Last.fm data. Running it on Neon deletes those rows for good, so I run it myself before the deploy, with 0008–0011 |
+| 2 | The reasons prompt said the list came from "Last.fm's similar-artist data" | Say ListenBrainz instead, keeping `REASONS_PROMPT_VERSION` | Reword, keep the cache (my pick) | A version bump would rewrite every cached reason at the cost of new Claude calls; the wording is context, not a change in what's asked. I run `pnpm record:reasons` by hand to refresh its fixture |
+| 3 | Naming after v2 is gone | `recommendations-v3.ts` becomes `recommendations.ts`, the `…V3` functions lose the suffix, `v3Deps` becomes `musicDeps`, and `ALGO_VERSION` is "v3" (`recommend()` no longer takes a version) | Adopted | One pipeline left, so the suffix said nothing. Stored rounds keep their own "v2" or "v3" |
+| 4 | K1 from the phase 6 review | `pickTopTag` checks MusicBrainz's genre list itself; the Last.fm junk list and the `isGenre` option are gone | Adopted | Tests now use real genres from `genres.json` |
+| 5 | Fixtures | Radiohead's similar list recorded from ListenBrainz (`similar-radiohead.json`), used by the E2E seed and the algorithm's tests; `record:reasons` runs on MusicBrainz and ListenBrainz with no Last.fm key | Adopted | — |
+| 6 | Left for later | iTunes `searchTracks` (only v2 used it) stays with its tests; P1 and A1 from the phase 6 review; a MusicBrainz and ListenBrainz credit on the site itself (today only the README credits sources) | Follow-ups | Not Last.fm code; the site credit is a design change to discuss first |
+
+## 2026-12-02 · Review of phase 7 (final cleanup)
+
+/review-panel on the uncommitted phase 7 change with security-abuse, eval-integrity, performance and abstraction-skeptic. Nothing must be fixed before committing.
+
+| # | Finding | Judge | Decision | Reason |
+|---|---|---|---|---|
+| 1 | K1: `SeedNotFoundError.suggestions` is always `[]`, left from the deleted Last.fm typo suggestions | Follow-up | Fixed: the field, the 404's `data.suggestions` and the test mocks are gone | A seed MBID comes from type-ahead, so there's no typo to correct; no page read it |
+| 2 | Two wrong comments: `streamPreviews` pointed at itself, and the `previews` rate limit said unknown artists cost a lookup (they cost nothing; uncached songs do) | Follow-up | Fixed | — |
+| 3 | P1: on a cold cache `getPreviews` waits for the MusicBrainz tag batch before the Apple Music link lookups (930 ms vs about 600 ms with 300 ms fake latency) | Follow-up | Later, with the other preview-latency follow-up (phase 5 review, row 3) | Already there before this change. The fix: fetch tags only for artists with no link. Real MusicBrainz pacing makes the saving smaller, so measure it then |
+| 4 | K2: inline `tagsOrNone` | Rejected | Keep | Decided in the phase 4 review, and the P1 fix keeps the tag fetch as its own step |
+| 5 | Unproven: one cached-song query per card, `getListeners` in sequence, bundle and headers not checked; one flaky blind-test db run | Rejected | — | Not measured or not reproduced (the flaky run passed 5 reruns; reviewers shared `music_test`) |
+

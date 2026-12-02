@@ -23,11 +23,10 @@ Run `nvm use` first (Node 24; Nuxt doesn't support Homebrew's Node 25).
 | `pnpm db:generate` / `pnpm db:migrate` | Generate / apply migrations with drizzle-kit (schema in `server/db/schema.ts`) |
 | `pnpm db:studio` | Drizzle Studio for browsing tables |
 | `pnpm db:sandbox` | psql into `music_test` |
-| `pnpm record:lastfm` | Re-record `server/lastfm/fixtures/` from the real Last.fm API (needs `LASTFM_API_KEY` in `.env`; tests don't) |
 | `pnpm record:itunes` | Re-record `server/itunes/fixtures/` from the real iTunes Search API (no key needed) |
 | `pnpm record:musicbrainz` / `pnpm record:listenbrainz` | Re-record `server/musicbrainz/fixtures/` / `server/listenbrainz/fixtures/` (no key; MusicBrainz allows 1 request a second and often answers 503, so the script waits and retries) |
 | `pnpm record:genres` | Re-record MusicBrainz's genre list into `server/musicbrainz/genres.json` (one request, no key). The Taste Check's control genre must be on it |
-| `pnpm record:reasons` | Ask Claude for real reasons for a few seed sets, print them for a quality check and save the first answer's raw event stream to `server/llm/fixtures/`. The only deliberate Claude call: run by hand when the prompt changes (needs `ANTHROPIC_API_KEY`, `LASTFM_API_KEY` and `pnpm db:up`) |
+| `pnpm record:reasons` | Ask Claude for real reasons for a few seed sets, print them for a quality check and save the first answer's raw event stream to `server/llm/fixtures/`. The only deliberate Claude call: run by hand when the prompt changes (needs `ANTHROPIC_API_KEY` and `pnpm db:up`) |
 | `graphify update .` | Rebuild the code knowledge graph in `graphify-out/` (local, no LLM). Install once: `python3 -m venv ~/.local/share/graphify-venv && ~/.local/share/graphify-venv/bin/pip install graphifyy`, then link `bin/graphify` into `~/.local/bin` |
 
 CI (`.github/workflows/ci.yml`) runs typecheck → lint → test, and E2E in a parallel job.
@@ -36,7 +35,7 @@ CI (`.github/workflows/ci.yml`) runs typecheck → lint → test, and E2E in a p
 
 - **TDD**: write a failing test → write the least code to pass → refactor. Every feature has a test before its implementation.
 - The recommendation algorithm, sorting and rating statistics are pure functions in `server/utils/`, with tests next to the file (`*.test.ts`).
-- External API (Last.fm, iTunes) and LLM responses are always validated with zod. Tests use recorded fixtures, never the real APIs.
+- External API (MusicBrainz, ListenBrainz, iTunes) and LLM responses are always validated with zod. Tests use recorded fixtures, never the real APIs.
 - Environment variables are read through zod schemas, never directly from `process.env`.
 - **UI theme**: retro-modern futuristic cyberpunk, with colors from my reference illustration (flat pink background, teal sun, thick navy ink lines, slate, plum, coral). Use only the tokens in `@theme` in `app/assets/css/main.css` (`bg-pink`, `text-ink`, `bg-teal`…) and `font-wide` (wide Archivo headings), never raw colors; add a token if one is missing. Flat fills and thick ink lines (`border-3 border-ink`); **no gradients, glows, shadows or monospace fonts**. Panels have square corners; circles are only for the sun and small icon controls (play buttons, the info badge). Effects wait for the day 7 polish.
 - **No `!important`** (including Tailwind's `!` modifier). When rules conflict, make them mutually exclusive with variants (`short` / `tall` / `wide` in `main.css`, or `max-*` ranges) instead of relying on order.

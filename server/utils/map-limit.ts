@@ -1,5 +1,5 @@
 // Promise.all(items.map(fn)) with at most `limit` calls in flight, results in input order.
-// Keeps a 10-artist lookup under Last.fm's and iTunes' rate limits
+// Keeps a 10-artist lookup under MusicBrainz's and iTunes' rate limits
 export async function mapLimit<T, R>(
   items: T[],
   limit: number,

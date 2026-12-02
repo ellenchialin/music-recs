@@ -2,10 +2,9 @@ import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../db/client";
 import { ItunesError, type ItunesClient } from "../itunes/client";
-import { LastfmError, type LastfmClient } from "../lastfm/client";
 import { ListenbrainzError, createListenbrainzClient } from "../listenbrainz/client";
 import { createMusicbrainzClient } from "../musicbrainz/client";
-import { budgetedListenbrainzFetch, budgetedMusicbrainzFetch, withItunesBudget, withLastfmBudget } from "./external-budget";
+import { budgetedListenbrainzFetch, budgetedMusicbrainzFetch, withItunesBudget } from "./external-budget";
 
 const db = getDb();
 const at = (iso: string) => new Date(`2026-11-09T${iso}Z`);
@@ -26,7 +25,7 @@ function fakeItunes(fail?: ItunesError) {
   return { client, calls };
 }
 
-// A site-wide cap, so no number of visitors can push us past iTunes' or Last.fm's limits
+// A site-wide cap, so no number of visitors can push us past iTunes' limits
 describe("withItunesBudget", () => {
   it("passes calls through until the site-wide budget is used up", async () => {
     let now = at("12:00:10");
@@ -84,24 +83,6 @@ describe("withItunesBudget", () => {
     const { client, calls } = fakeItunes();
     await withItunesBudget(client, { db, now: () => now }).searchTracks("b");
     expect(calls).toEqual(["b"]);
-  });
-});
-
-describe("withLastfmBudget", () => {
-  it("rejects with a LastfmError once the budget is used up", async () => {
-    const now = at("12:00:10");
-    let calls = 0;
-    const client = {
-      getInfo: async () => {
-        calls++;
-        return { name: "Pond", mbid: null, listeners: 1, tags: [] };
-      },
-    } as unknown as LastfmClient;
-    const budgeted = withLastfmBudget(client, { db, now: () => now, limit: 1 });
-
-    await budgeted.getInfo("Pond");
-    await expect(budgeted.getInfo("Pond")).rejects.toBeInstanceOf(LastfmError);
-    expect(calls).toBe(1);
   });
 });
 

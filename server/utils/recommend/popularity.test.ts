@@ -3,7 +3,7 @@ import { normalizeArtistName } from "../../../shared/utils/normalize-artist-name
 import { rerankByPopularity } from "./popularity";
 import type { Candidate } from "./types";
 
-// Candidates arrive most similar first; the number is each artist's Last.fm listener count
+// Candidates arrive most similar first; the number is each artist's ListenBrainz listener count
 function pool(entries: [string, number | null][]) {
   const candidates: Candidate[] = entries.map(([name], i) => ({
     name,

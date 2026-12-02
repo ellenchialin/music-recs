@@ -1,18 +1,17 @@
 import { describe, expect, it } from "vitest";
-import similar from "../../lastfm/fixtures/similar-radiohead.json";
-import { similarArtistsResponse } from "../../lastfm/schemas";
+import similar from "../../listenbrainz/fixtures/similar-radiohead.json";
+import { similarArtistsResponse } from "../../listenbrainz/schemas";
 import { normalizeArtistName } from "../../../shared/utils/normalize-artist-name";
 import { ALGO_VERSION, recommend } from "./recommend";
 import type { SeedSimilarity } from "./types";
 
-// Recorded data: Radiohead's top 10 similar artists
+// Recorded data: Radiohead's top 10 similar artists on ListenBrainz, scores scaled so the best is 1
+const recorded = similarArtistsResponse.parse(similar.body).slice(0, 10);
 const radiohead: SeedSimilarity = {
   seed: "Radiohead",
   seedMbid: "a74b1b7f-71a5-4011-9441-d0b5e4122711",
   weight: 1,
-  similar: similarArtistsResponse
-    .parse(similar.body)
-    .map((a) => ({ name: a.name, nameNorm: normalizeArtistName(a.name), mbid: a.mbid, match: a.match })),
+  similar: recorded.map((a) => ({ name: a.name, nameNorm: normalizeArtistName(a.name), mbid: a.mbid, match: a.score / recorded[0]!.score })),
 };
 
 function seed(name: string, list: [string, number][], seedMbid: string | null = null): SeedSimilarity {
@@ -26,12 +25,8 @@ function seed(name: string, list: [string, number][], seedMbid: string | null = 
 
 describe("recommend", () => {
   it("labels the result with the algorithm version", () => {
-    expect(ALGO_VERSION).toBe("v2");
+    expect(ALGO_VERSION).toBe("v3");
     expect(recommend({ seeds: [radiohead] }).algoVersion).toBe(ALGO_VERSION);
-  });
-
-  it("labels the result with the version it's given (v3 runs the same ranking on other data)", () => {
-    expect(recommend({ seeds: [radiohead], algoVersion: "v3" }).algoVersion).toBe("v3");
   });
 
   it("returns the best-scored similar artists up to the limit", () => {

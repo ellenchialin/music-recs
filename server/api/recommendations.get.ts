@@ -1,9 +1,8 @@
 import { MusicbrainzError } from "../musicbrainz/client";
 import { logIfUpstreamFailure } from "../utils/upstream-error";
-import { v3Deps } from "../services/clients";
+import { musicDeps } from "../services/clients";
 import { enforceRateLimit, visitorKey } from "../services/rate-limit";
-import { SeedNotFoundError } from "../services/recommendations";
-import { getRecommendationsV3 } from "../services/recommendations-v3";
+import { SeedNotFoundError, getRecommendations } from "../services/recommendations";
 import { recommendationsQuery } from "../services/recommendations-query";
 
 // GET /api/recommendations?seed=<mbid>&seed=<mbid> (&exclude=<mbid>… when exploring,
@@ -14,8 +13,8 @@ export default defineEventHandler(async (event) => {
   const { seeds, exclude, popularity } = await getValidatedQuery(event, (query) => recommendationsQuery.parse(query));
 
   try {
-    return await getRecommendationsV3(
-      v3Deps(visitorKey(event)),
+    return await getRecommendations(
+      musicDeps(visitorKey(event)),
       // Answer as soon as the list is known; the page fetches uncached previews from /api/previews
       { seeds, exclude, popularity, previews: "cached" },
     );
@@ -25,7 +24,7 @@ export default defineEventHandler(async (event) => {
       throw createError({
         statusCode: 404,
         statusMessage: "Artist not found",
-        data: { seed: err.seed, suggestions: err.suggestions },
+        data: { seed: err.seed },
       });
     }
     // Over the visitor's (or the site's) MusicBrainz budget: the page says to wait a minute

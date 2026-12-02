@@ -1,143 +1,156 @@
-import { getArtist, getSimilarArtists } from "../cache/lastfm";
-import { getArtistTrack, getCachedArtistTrack, type ArtistTrack } from "../cache/tracks";
+import { inArray } from "drizzle-orm";
+import { getArtistsByMbid, getListeners, getSimilarArtists, type MbArtist } from "../cache/artists";
+import { getArtistSongs, getCachedArtistSong, type ArtistSong } from "../cache/artist-songs";
 import type { Db } from "../db/client";
+import { mbArtists } from "../db/schema";
 import type { ItunesClient } from "../itunes/client";
-import { LastfmError, type LastfmClient } from "../lastfm/client";
-import { toArtistSuggestions } from "../utils/artist-suggestions";
+import type { ListenbrainzClient } from "../listenbrainz/client";
+import type { MusicbrainzClient } from "../musicbrainz/client";
 import { mapLimit } from "../utils/map-limit";
-import { normalizeArtistName } from "../../shared/utils/normalize-artist-name";
 import { POPULARITY_POOL, rerankByPopularity } from "../utils/recommend/popularity";
 import { RECOMMENDATION_LIMIT, recommend } from "../utils/recommend/recommend";
-import type { Candidate, SeedSimilarity } from "../utils/recommend/types";
+import type { SeedSimilarity } from "../utils/recommend/types";
+import { validMbids } from "../../shared/utils/mbid-batches";
+import { normalizeArtistName } from "../../shared/utils/normalize-artist-name";
 import { DEFAULT_POPULARITY, type Popularity } from "../../shared/types/popularity";
-import type { CardPreview, Preview, RecommendationCard, RecommendationsResult } from "../../shared/types/recommendations";
-
-export type { CardPreview, Preview, RecommendationCard, RecommendationsResult };
-
-// Seeds → cached similar lists → recommend() → a preview for each card.
-// This layer wires things together and handles errors; the rules live in recommend()
-
-type Deps = {
-  db: Db;
-  lastfm: Pick<LastfmClient, "getInfo" | "getSimilar" | "getTopTracks" | "searchArtists">;
-  itunes: Pick<ItunesClient, "searchTracks">;
-  now: Date;
-};
+import type { CardPreview, RecommendationCard, RecommendationsResult } from "../../shared/types/recommendations";
 
 export class SeedNotFoundError extends Error {
-  constructor(
-    readonly seed: string,
-    readonly suggestions: string[],
-  ) {
+  constructor(readonly seed: string) {
     super(`Artist not found: ${seed}`);
     this.name = "SeedNotFoundError";
   }
 }
 
-// Last.fm allows about 5 requests a second, iTunes about 20 a minute
-const CONCURRENCY = 3;
-// Listener lookups are one light call each, so they can run at Last.fm's full rate
-const LISTENERS_CONCURRENCY = 5;
-const SUGGESTION_LIMIT = 5;
+// Seeds → similar lists → recommend() → a song for each card, over MusicBrainz, ListenBrainz and
+// iTunes, with every artist identified by MBID. This layer wires things together and handles
+// errors; the rules live in recommend()
 
-// previews: "wait" looks up every card's preview before answering (the Taste Check needs them all);
-// "cached" answers right after the similar lists, with uncached previews left "pending"
+type Deps = {
+  db: Db;
+  musicbrainz: Pick<MusicbrainzClient, "getArtists" | "getAppleMusicArtistId">;
+  listenbrainz: Pick<ListenbrainzClient, "getSimilar" | "getPopularity">;
+  itunes: Pick<ItunesClient, "searchArtists" | "lookupSongs">;
+  now: Date;
+};
+
+// iTunes allows about 20 requests a minute
+const CONCURRENCY = 3;
+
 export async function getRecommendations(
   deps: Deps,
   input: { seeds: string[]; exclude?: string[]; previews?: "wait" | "cached"; popularity?: Popularity },
 ): Promise<RecommendationsResult> {
-  // The same artist entered twice would otherwise count double
-  const seedNames = [...new Map(input.seeds.map((s) => [normalizeArtistName(s), s.trim()])).values()];
+  // The same MBID twice would otherwise count double
+  const seedMbids = [...new Set(input.seeds.map((m) => m.toLowerCase()))];
+  const found = await getArtistsByMbid(deps, seedMbids);
+  const missing = seedMbids.find((m) => !found.has(m));
+  if (missing) throw new SeedNotFoundError(missing);
+  const seedArtists = seedMbids.map((m) => found.get(m)!);
 
-  const seeds = await mapLimit(seedNames, CONCURRENCY, async (name): Promise<SeedSimilarity> => {
-    const artist = await getArtistOrSuggest(deps, name);
-    const similar = await getSimilarArtists(deps, artist);
-    return { seed: artist.name, seedMbid: artist.mbid, weight: 1, similar };
-  });
+  const lists = await getSimilarArtists(deps, seedArtists);
+  const seeds = seedArtists.map(
+    (artist): SeedSimilarity => ({
+      seed: artist.name,
+      seedMbid: artist.mbid,
+      weight: 1,
+      similar: (lists.get(artist.mbid) ?? []).map((s) => ({
+        name: s.name,
+        nameNorm: normalizeArtistName(s.name),
+        mbid: s.mbid,
+        key: s.mbid,
+        match: s.match,
+      })),
+    }),
+  );
 
-  const exclude = (input.exclude ?? []).map((name) => ({ key: normalizeArtistName(name), mbid: null }));
+  const exclude = (input.exclude ?? []).map((m) => ({ key: m.toLowerCase(), mbid: m.toLowerCase() }));
   const popularity = input.popularity ?? DEFAULT_POPULARITY;
-  const ranked = recommend({ seeds, exclude, limit: popularity === "balanced" ? RECOMMENDATION_LIMIT : POPULARITY_POOL });
-  // Off the middle: re-order the most similar artists by listener count, then keep the usual ten.
-  // Balanced skips this, so the default list makes no extra Last.fm calls
+  const ranked = recommend({
+    seeds,
+    exclude,
+    limit: popularity === "balanced" ? RECOMMENDATION_LIMIT : POPULARITY_POOL,
+  });
+  // Every candidate has an MBID here: they come from ListenBrainz lists
   const artists =
     popularity === "balanced"
       ? ranked.artists
-      : rerankByPopularity(ranked.artists, await getListeners(deps, ranked.artists), popularity).slice(0, RECOMMENDATION_LIMIT);
+      : rerankByPopularity(ranked.artists, await getListeners(deps, ranked.artists.map((a) => a.mbid!)), popularity).slice(
+          0,
+          RECOMMENDATION_LIMIT,
+        );
 
+  const previews =
+    input.previews === "cached" ? null : await getPreviews(deps, artists.map((a) => a.mbid!));
   const recommendations = await mapLimit(artists, CONCURRENCY, async (candidate): Promise<RecommendationCard> => {
-    const base = { artist: candidate.name, score: candidate.score, sources: candidate.sources };
-    if (input.previews !== "cached") return { ...base, ...(await getPreview(deps, candidate.name)) };
-    const cached = await getCachedArtistTrack(deps, candidate.name);
+    const mbid = candidate.mbid!;
+    const base = { artist: candidate.name, mbid, score: candidate.score, sources: candidate.sources };
+    if (previews) return { ...base, ...previews.get(mbid)! };
+    const cached = await getCachedArtistSong(deps, mbid);
     return { ...base, ...(cached ? toCardPreview(cached) : { track: null, preview: { status: "pending" } }) };
   });
 
-  return { algoVersion: ranked.algoVersion, popularity, seeds: seeds.map((s) => s.seed), recommendations };
+  return { algoVersion: ranked.algoVersion, popularity, seeds: seedArtists.map((s) => s.name), recommendations };
 }
 
-// Each candidate's Last.fm listener count, through the same 30-day artist cache as seeds.
-// A failed lookup gives null rather than failing the list (errors aren't cached, so it's retried)
-async function getListeners(deps: Deps, candidates: Candidate[]): Promise<Map<string, number | null>> {
-  const entries = await mapLimit(candidates, LISTENERS_CONCURRENCY, async (candidate): Promise<[string, number | null]> => {
-    const listeners = await getArtist(deps, candidate.name).then(
-      (artist) => artist.listeners,
-      () => null,
-    );
-    return [candidate.nameNorm, listeners];
-  });
-  return new Map(entries);
+// Records' songs and previews, a batch at a time so iTunes gets one lookup per store. Only artists
+// already in mb_artists (they came from a similar list): an MBID we don't know gets "unavailable"
+// without any external call. A record whose lookup failed gets "error" (not cached, so the next
+// request retries) without failing the others
+export async function getPreviews(deps: Deps, mbids: string[]): Promise<Map<string, CardPreview>> {
+  const valid = validMbids(mbids);
+  const known = valid.length
+    ? await deps.db.select({ mbid: mbArtists.mbid, name: mbArtists.name }).from(mbArtists).where(inArray(mbArtists.mbid, valid))
+    : [];
+  const info = await tagsOrNone(deps, known.map((a) => a.mbid));
+  const songs = await getArtistSongs(
+    deps,
+    known.map((a) => ({ ...a, tags: info.get(a.mbid)?.tags ?? [] })),
+  ).catch(() => new Map<string, ArtistSong>());
+  const isKnown = new Set(known.map((a) => a.mbid));
+  return new Map(
+    mbids.map((mbid): [string, CardPreview] => {
+      if (!isKnown.has(mbid)) return [mbid, { track: null, preview: { status: "unavailable" } }];
+      const song = songs.get(mbid);
+      return [mbid, song ? toCardPreview(song) : { track: null, preview: { status: "error" } }];
+    }),
+  );
 }
 
-export type PreviewEvent = ({ type: "preview"; artist: string } & CardPreview) | { type: "done" };
+export type PreviewEvent = ({ type: "preview"; mbid: string } & CardPreview) | { type: "done" };
 
-// Lookups at once: as before when the page asked three at a time, so iTunes' budget is shared the same way
-const PREVIEWS_AT_ONCE = 3;
+// The records nearest the one on screen, looked up before the rest of the page
+const FIRST_BATCH = 3;
 
-// A page's pending previews in one request, each sent the moment it's found. One request rather
-// than several at once: right after a deploy, Vercel starts a new instance (about 2 s) for
-// requests that arrive together, and one of them was often the record on screen.
-// artists: in the order to look them up, nearest record first. signal: the visitor left; no new
-// lookups start and nothing more is sent
+// A page's pending previews in one request.
+// mbids: nearest record first. Two batches: the first few arrive without waiting on the whole page,
+// and the page still costs at most two iTunes lookups per store. signal: the visitor left
 export async function streamPreviews(
-  deps: Omit<Deps, "lastfm"> & { lastfm: Pick<LastfmClient, "getTopTracks"> },
-  artists: string[],
+  deps: Deps,
+  mbids: string[],
   emit: (event: PreviewEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  await mapLimit(artists, PREVIEWS_AT_ONCE, async (artist) => {
-    if (signal?.aborted) return;
-    const preview = await getPreview(deps, artist);
-    if (!signal?.aborted) emit({ type: "preview", artist, ...preview });
-  });
+  for (const batch of [mbids.slice(0, FIRST_BATCH), mbids.slice(FIRST_BATCH)]) {
+    if (batch.length === 0 || signal?.aborted) continue;
+    const previews = await getPreviews(deps, batch);
+    for (const mbid of batch) {
+      if (signal?.aborted) return;
+      emit({ type: "preview", mbid, ...previews.get(mbid)! });
+    }
+  }
   if (!signal?.aborted) emit({ type: "done" });
 }
 
-// One card's track and preview. Catches its own error so one failed preview doesn't fail a whole list
-export async function getPreview(deps: Omit<Deps, "lastfm"> & { lastfm: Pick<LastfmClient, "getTopTracks"> }, artist: string): Promise<CardPreview> {
-  try {
-    return toCardPreview(await getArtistTrack(deps, artist));
-  } catch {
-    // Errors aren't cached, so the next request retries
-    return { track: null, preview: { status: "error" } };
-  }
+function toCardPreview(song: ArtistSong): CardPreview {
+  return {
+    track: song.title ? { title: song.title, artworkUrl: song.artworkUrl } : null,
+    preview: song.previewUrl ? { status: "available", url: song.previewUrl } : { status: "unavailable" },
+  };
 }
 
-function toCardPreview(track: ArtistTrack | null): CardPreview {
-  return { track: track && { title: track.title, artworkUrl: track.artworkUrl }, preview: toPreview(track) };
-}
-
-async function getArtistOrSuggest(deps: Deps, name: string) {
-  try {
-    return await getArtist(deps, name);
-  } catch (err) {
-    // 6 = artist not found; anything else is rethrown
-    if (!(err instanceof LastfmError) || err.code !== 6) throw err;
-    const results = await deps.lastfm.searchArtists(name);
-    const suggestions = toArtistSuggestions(results, SUGGESTION_LIMIT).map((s) => s.name);
-    throw new SeedNotFoundError(name, suggestions);
-  }
-}
-
-function toPreview(track: ArtistTrack | null): Preview {
-  return track?.previewUrl ? { status: "available", url: track.previewUrl } : { status: "unavailable" };
+// Tags only help choose among same-name iTunes artists when there's no Apple Music link; one
+// batched MusicBrainz request for the whole list (cached 30 days), and the list goes on without it
+async function tagsOrNone(deps: Deps, mbids: string[]): Promise<Map<string, MbArtist>> {
+  return getArtistsByMbid(deps, mbids).catch(() => new Map());
 }
