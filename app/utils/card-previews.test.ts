@@ -22,6 +22,13 @@ describe("previewQueue", () => {
     expect(previewQueue(cards, 2)).toEqual(["C", "D", "B", "E", "A"].map((n) => `mbid-${n}`));
   });
 
+  // Each uncached record costs a MusicBrainz request, and MusicBrainz allows one a second
+  it("leaves out records more than two away from the one being viewed", () => {
+    const seven = ["A", "B", "C", "D", "E", "F", "G"].map((name) => card(name));
+    expect(previewQueue(seven, 0)).toEqual(["A", "B", "C"].map((n) => `mbid-${n}`));
+    expect(previewQueue(seven, 3)).toEqual(["D", "E", "C", "F", "B"].map((n) => `mbid-${n}`));
+  });
+
   it("only includes cards still pending", () => {
     const mixed = [card("A", { status: "unavailable" }), card("B"), card("C", { status: "available", url: "x" })];
     expect(previewQueue(mixed, 0)).toEqual(["mbid-B"]);

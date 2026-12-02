@@ -1,5 +1,5 @@
 import { inArray } from "drizzle-orm";
-import { getArtistsByMbid, getListeners, getSimilarArtists, type MbArtist } from "../cache/artists";
+import { getListeners, getSimilarArtists, getStoredArtists, getArtistsByMbid } from "../cache/artists";
 import { getArtistSongs, getCachedArtistSong, type ArtistSong } from "../cache/artist-songs";
 import type { Db } from "../db/client";
 import { mbArtists } from "../db/schema";
@@ -43,7 +43,14 @@ export async function getRecommendations(
 ): Promise<RecommendationsResult> {
   // The same MBID twice would otherwise count double
   const seedMbids = [...new Set(input.seeds.map((m) => m.toLowerCase()))];
-  const found = await getArtistsByMbid(deps, seedMbids);
+  const found = await getArtistsByMbid(deps, seedMbids).catch(async (err: unknown) => {
+    // MusicBrainz busy (503, one request a second per IP, shared on Vercel) or unreachable: a seed
+    // from type-ahead or a similar list is stored by name already, and the list comes from
+    // ListenBrainz. Only its tags may be missing. A seed we never stored still fails
+    const stored = await getStoredArtists(deps, seedMbids);
+    if (seedMbids.every((m) => stored.has(m))) return stored;
+    throw err;
+  });
   const missing = seedMbids.find((m) => !found.has(m));
   if (missing) throw new SeedNotFoundError(missing);
   const seedArtists = seedMbids.map((m) => found.get(m)!);
@@ -102,11 +109,7 @@ export async function getPreviews(deps: Deps, mbids: string[]): Promise<Map<stri
   const known = valid.length
     ? await deps.db.select({ mbid: mbArtists.mbid, name: mbArtists.name }).from(mbArtists).where(inArray(mbArtists.mbid, valid))
     : [];
-  const info = await tagsOrNone(deps, known.map((a) => a.mbid));
-  const songs = await getArtistSongs(
-    deps,
-    known.map((a) => ({ ...a, tags: info.get(a.mbid)?.tags ?? [] })),
-  ).catch(() => new Map<string, ArtistSong>());
+  const songs = await getArtistSongs(deps, known).catch(() => new Map<string, ArtistSong>());
   const isKnown = new Set(known.map((a) => a.mbid));
   return new Map(
     mbids.map((mbid): [string, CardPreview] => {
@@ -147,10 +150,4 @@ function toCardPreview(song: ArtistSong): CardPreview {
     track: song.title ? { title: song.title, artworkUrl: song.artworkUrl } : null,
     preview: song.previewUrl ? { status: "available", url: song.previewUrl } : { status: "unavailable" },
   };
-}
-
-// Tags only help choose among same-name iTunes artists when there's no Apple Music link; one
-// batched MusicBrainz request for the whole list (cached 30 days), and the list goes on without it
-async function tagsOrNone(deps: Deps, mbids: string[]): Promise<Map<string, MbArtist>> {
-  return getArtistsByMbid(deps, mbids).catch(() => new Map());
 }

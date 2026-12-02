@@ -52,6 +52,11 @@ function fakes({
           if (failApple.includes(mbid)) throw appleError;
           return apple[mbid] ?? null;
         },
+        // Tags for an artist without a link, when the caller didn't pass any
+        getArtists: async (mbids: string[]) => {
+          calls.push(`tags ${mbids.join(" ")}`);
+          return new Map();
+        },
       },
       itunes: {
         searchArtists: async (term: string, { country = "TW" } = {}) => {

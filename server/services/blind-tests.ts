@@ -62,7 +62,8 @@ export async function createBlindTest(
     r.preview.status === "available" && r.track ? [{ artist: r.artist, title: r.track.title, previewUrl: r.preview.url }] : [],
   );
 
-  // Seeds are cached by getRecommendations, so this doesn't call MusicBrainz again
+  // Usually cached by getRecommendations. If that list fell back to stored seeds (MusicBrainz busy),
+  // this asks again, and a failure stops the round rather than picking a genre from missing tags
   const seedArtists = await getArtistsByMbid(deps, seedMbids);
   const controlTag = pickTopTag(seedMbids.map((m) => seedArtists.get(m)?.tags ?? []));
   if (!controlTag) throw new NotEnoughSongsError();

@@ -53,7 +53,12 @@ registerEndpoint("/api/recommendations", async (event) => {
     algoVersion: "v2",
     popularity: (query.get("popularity") as RecommendationsResult["popularity"] | null) ?? "balanced",
     seeds: query.getAll("seed"),
-    recommendations: seed === "Slow Lane" ? ["Pond", "MGMT"].map(pendingCard) : artists.map(card),
+    recommendations:
+      seed === "Slow Lane"
+        ? ["Pond", "MGMT"].map(pendingCard)
+        : seed === "Deep Crate"
+          ? ["Pond", "MGMT", "Khruangbin", "Nowhere", "Bonobo", "Kiasmos"].map(pendingCard)
+          : artists.map(card),
   };
   return result;
 });
@@ -161,6 +166,8 @@ afterEach(() => {
 
 const SEEDS = at(["Tame Impala", "Kokoroko"]);
 const SLOW = at(["Slow Lane"]);
+// Six records, none with a cached preview
+const DEEP = at(["Deep Crate"]);
 type Page = Awaited<ReturnType<typeof mountSuspended<typeof RecommendationsPage>>>;
 const open = async (route: string) => {
   const page = await mountSuspended(RecommendationsPage, { route });
@@ -401,6 +408,18 @@ describe("recommendations page", () => {
     // One request for the page, not one per record: requests that arrive together make Vercel
     // start new instances, which took about 2 s right after a deploy
     expect(previewRequests).toEqual([["Pond", "MGMT"]]);
+  });
+
+  // Every uncached record costs a MusicBrainz request (one a second, shared on Vercel), so only the
+  // records near the one on screen are asked for, and the next as the visitor moves on
+  it("asks only for the previews near the record on screen, then the next as the visitor moves on", async () => {
+    const page = await open(DEEP);
+    await vi.waitFor(() => expect(button(page, "Play preview of Pond Hit")).toBeDefined());
+    expect(previewRequests).toEqual([["Pond", "MGMT", "Khruangbin"]]);
+
+    await button(page, "Next record")!.trigger("click");
+
+    await vi.waitFor(() => expect(previewRequests).toEqual([["Pond", "MGMT", "Khruangbin"], ["Nowhere"]]));
   });
 
   it("keeps Retry working while the rest of the page's previews are still on their way", async () => {

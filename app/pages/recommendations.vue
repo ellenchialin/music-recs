@@ -164,6 +164,8 @@ async function explore(card: CrateCard) {
 function onIndexChange(index: number) {
   viewing.value[currentKey.value] = index;
   exploreMessage.value = "";
+  // Previews are fetched only near the record on screen; moving on brings the next ones in reach
+  if (currentLevel.value) void previews.load(currentLevel.value.result.recommendations, index);
 }
 
 // The list comes back before uncached previews; fetch those in the browser and merge them in

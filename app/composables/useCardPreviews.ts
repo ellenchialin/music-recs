@@ -3,9 +3,10 @@ import { cardId, previewQueue } from "~/utils/card-previews";
 import { readSse } from "~/utils/sse";
 
 // The recommendations list arrives before previews that weren't cached. This asks /api/previews
-// for all of a page's missing ones in one streamed request, nearest record first, and keeps each as
-// it arrives, by MBID (cardId), so going back to a level doesn't fetch them again. Merge them into cards
-// with withPreviews().
+// for the missing ones near the record on screen (previewQueue) in one streamed request, nearest
+// first, and again for the next ones as the visitor moves on. Each is kept as it arrives, by MBID
+// (cardId), so going back to a level doesn't fetch it again. Merge them into cards with
+// withPreviews().
 // One request, not several at once: right after a deploy, Vercel starts a new instance (about 2 s)
 // for requests that arrive together, and the record on screen was often the one that waited
 

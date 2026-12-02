@@ -22,6 +22,14 @@ type Deps = {
 export type MbArtist = typeof mbArtists.$inferSelect;
 export type CachedSimilar = { mbid: string; name: string; disambiguation: string | null; match: number };
 
+// The rows we have, however old, without calling anything: the fallback when MusicBrainz is busy
+export async function getStoredArtists({ db }: Pick<Deps, "db">, mbids: string[]): Promise<Map<string, MbArtist>> {
+  const wanted = validMbids(mbids);
+  if (wanted.length === 0) return new Map();
+  const rows = await db.select().from(mbArtists).where(inArray(mbArtists.mbid, wanted));
+  return new Map(rows.map((row) => [row.mbid, row]));
+}
+
 // Name, disambiguation and tags. MBIDs MusicBrainz doesn't know are left out
 export async function getArtistsByMbid({ db, musicbrainz, now }: Pick<Deps, "db" | "musicbrainz" | "now">, mbids: string[]) {
   const wanted = validMbids(mbids);

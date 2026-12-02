@@ -1,7 +1,9 @@
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../db/client";
+import { mbArtists } from "../db/schema";
 import { ItunesError } from "../itunes/client";
+import { MusicbrainzError } from "../musicbrainz/client";
 import type { ItunesSong } from "../itunes/schemas";
 import { SeedNotFoundError, getRecommendations, streamPreviews, type PreviewEvent } from "./recommendations";
 
@@ -18,6 +20,8 @@ type FakeArtist = {
   listeners?: number;
   song?: "found" | "none" | "error";
   linkFails?: boolean;
+  // MusicBrainz has no Apple Music link for this artist
+  noLink?: boolean;
 };
 
 // A fake world every fake client answers from, keyed by MBID number; each call is recorded
@@ -53,6 +57,7 @@ function fakeWorld(artists: Record<number, FakeArtist>) {
         getAppleMusicArtistId: async (mbid: string) => {
           calls.push("mb apple");
           if (byMbid.get(mbid)?.linkFails) throw new Error("MusicBrainz 503");
+          if (byMbid.get(mbid)?.noLink) return null;
           return byMbid.get(mbid)?.n ?? null;
         },
       },
@@ -161,6 +166,34 @@ describe("getRecommendations", () => {
 
     expect(error).toBeInstanceOf(SeedNotFoundError);
     expect(error).toMatchObject({ seed: id(99) });
+  });
+
+  // MusicBrainz answers 503 when it's busy (one request a second per IP, shared on Vercel). A seed
+  // picked from type-ahead is already stored by name, and the list itself comes from ListenBrainz
+  it("builds the list from the stored seed when MusicBrainz is busy", async () => {
+    const w = world();
+    await db.insert(mbArtists).values({ mbid: id(1), name: "Tame Impala", nameNorm: "tame impala" });
+    w.deps.musicbrainz.getArtists = async () => {
+      throw new MusicbrainzError("artist lookup: HTTP 503", 503);
+    };
+
+    const result = await getRecommendations(w.deps, { seeds: [id(1)], previews: "cached" });
+
+    expect(result.seeds).toEqual(["Tame Impala"]);
+    expect(result.recommendations.map((r) => r.artist)).toEqual(["Pond", "MGMT", "Khruangbin"]);
+  });
+
+  it("still fails when MusicBrainz is busy and a seed was never stored", async () => {
+    const w = world();
+    await db.insert(mbArtists).values({ mbid: id(1), name: "Tame Impala", nameNorm: "tame impala" });
+    w.deps.musicbrainz.getArtists = async () => {
+      throw new MusicbrainzError("artist lookup: HTTP 503", 503);
+    };
+
+    const error = await getRecommendations(w.deps, { seeds: [id(1), id(2)] }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(MusicbrainzError);
+    expect(error).toMatchObject({ status: 503 });
   });
 
   it("waits for each record's song when asked to", async () => {
@@ -282,6 +315,16 @@ describe("streamPreviews", () => {
       "done",
     ]);
     expect(w.calls.filter((c) => c.startsWith("itunes"))).toEqual(["itunes songs 3", "itunes songs 1"]);
+  });
+
+  // Tags only help pick among same-name iTunes artists, which is needed only without a link
+  it("asks MusicBrainz for tags only for records without an Apple Music link", async () => {
+    const w = world({ 3: { name: "Pond", listeners: 10, noLink: true } });
+    await listed(w);
+
+    await streamPreviews(w.deps, [id(5), id(6), id(3)], () => {});
+
+    expect(w.calls.filter((c) => c.startsWith("mb"))).toEqual(["mb apple", "mb apple", "mb apple", "mb artists 1"]);
   });
 
   it("answers an MBID we don't know with no preview, without calling anything", async () => {

@@ -5,6 +5,7 @@ import type { ItunesClient } from "../itunes/client";
 import { MusicbrainzError, type MusicbrainzClient } from "../musicbrainz/client";
 import { isFresh } from "../utils/is-fresh";
 import { mapLimit } from "../utils/map-limit";
+import { getArtistsByMbid } from "./artists";
 import { pickArtistSong, pickItunesArtist } from "../utils/pick-itunes-song";
 
 // Cache-aside for each artist's song in v3, in two steps:
@@ -14,13 +15,14 @@ import { pickArtistSong, pickItunesArtist } from "../utils/pick-itunes-song";
 
 type Deps = {
   db: Db;
-  musicbrainz: Pick<MusicbrainzClient, "getAppleMusicArtistId">;
+  musicbrainz: Pick<MusicbrainzClient, "getAppleMusicArtistId" | "getArtists">;
   itunes: Pick<ItunesClient, "searchArtists" | "lookupSongs">;
   now: Date;
 };
 
 export type ArtistSong = typeof mbArtistSongs.$inferSelect;
-type Artist = { mbid: string; name: string; tags: string[] };
+// tags: when the caller has them already; otherwise looked up only if they're needed
+type Artist = { mbid: string; name: string; tags?: string[] };
 
 // Catalogs differ by store; an artist missing from one is often in another
 const ITUNES_STORES = ["TW", "US", "JP"];
@@ -35,8 +37,7 @@ export async function getCachedArtistSong({ db, now }: Pick<Deps, "db" | "now">,
   return cached && hasFreshSong(cached, now) ? cached : null;
 }
 
-// artists: rows in mb_artists (the foreign key needs them); tags help choose among same-name
-// iTunes artists. The answer leaves out artists whose lookup failed: nothing about the failed step
+// artists: rows in mb_artists (the foreign key needs them). The answer leaves out artists whose lookup failed: nothing about the failed step
 // is stored, so the next request tries it again
 export async function getArtistSongs(deps: Deps, artists: Artist[]): Promise<Map<string, ArtistSong>> {
   const found = new Map<string, ArtistSong>();
@@ -142,5 +143,10 @@ async function findItunesArtist(deps: Deps, artist: Artist): Promise<number | nu
     if (err instanceof MusicbrainzError && err.status === 429) return null;
     throw err;
   });
-  return linked ?? pickItunesArtist(await deps.itunes.searchArtists(artist.name, { country: ARTIST_SEARCH_STORE }), artist);
+  if (linked !== null) return linked;
+  // Without a link, tags help choose among same-name iTunes artists. Asked for here, not for the
+  // whole page up front: most artists have a link (10 of 12 sampled), and every MusicBrainz
+  // request counts against its one-a-second limit. The search goes on without them
+  const tags = artist.tags ?? (await getArtistsByMbid(deps, [artist.mbid]).catch(() => new Map())).get(artist.mbid)?.tags ?? [];
+  return pickItunesArtist(await deps.itunes.searchArtists(artist.name, { country: ARTIST_SEARCH_STORE }), { ...artist, tags });
 }

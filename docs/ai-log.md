@@ -799,3 +799,16 @@ Live, `/api/recommendations` for Kendrick Lamar answered 500 once. Vercel's log:
 
 Review (/review-panel with security-abuse, performance): nothing proven, so no judge. security-abuse checked that a resend is charged to the site budget and refused once it's spent, that "over budget" errors are neither resent nor rewrapped, and that the cause reaches only the log. Unproven, noted by both: a connect timeout (about 10 s) is a `TypeError` too, so it is resent and the visitor waits about twice as long when MusicBrainz is unreachable; and one unit of a visitor's MusicBrainz allowance can now send up to 3 requests (drop, 503, retry) against the site's 60 a minute. Possible hardening if either shows up: resend only fast failures (ECONNRESET), and charge the visitor's allowance per request sent.
 
+## 2026-12-02 · MusicBrainz busy: 502 on a second list
+
+Live, a second list within a minute (Jungle) answered 502. Vercel's log: `Upstream failed (MusicbrainzError, HTTP 503): artist lookup: … currently busy`. MusicBrainz allows one request a second per IP (shared on Vercel), and the previous page's previews were still sending link lookups three at a time, plus a tag batch.
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Show 5 records instead of 10 | Not needed: it halves a cold page's MusicBrainz requests, but the cache makes warm pages free anyway; it shrinks the Taste Check's pool and would change v3's numbers on `/stats`. Loading previews near the record on screen saves the same requests and keeps 10 | Keep 10 (my pick) | — |
+| 2 | Seed lookup fails | When MusicBrainz is busy or unreachable, build the list from the seed's stored row (type-ahead and similar lists store names); fail only if a seed was never stored | Adopted | The similar list comes from ListenBrainz; only the seed's tags may be missing. Tests: list from the stored seed on 503, still an error for a seed never stored |
+| 3 | Previews | Fetch only the pending previews within two records of the one on screen, and the next as the visitor moves on (`PREVIEW_REACH = 2`) | Adopted | A cold page asks MusicBrainz for 3 links up front instead of 10; flipping fetches one more at a time, well under one a second |
+| 4 | Tags for previews | Ask MusicBrainz for an artist's tags only when it has no Apple Music link (P1 from the phase 7 review), instead of a batch for the whole page | Adopted | With previews fetched as the visitor flips, a tag batch per request would add a MusicBrainz call each time; most artists have a link, so most requests now make one call instead of two |
+
+Review (/review-panel with performance, a11y, eval-integrity): nothing proven, so no judge. eval-integrity: the seed fallback can't reach the Taste Check's control genre, since `createBlindTest` looks the seeds up again (comment there updated); control candidates keep their chart tags, so both groups find iTunes artists as before. Unproven (performance): a quick flip can open a second `/api/previews` stream while the first is still running, and three linkless artists now cost three tag requests instead of one batch. If either shows up, chain the next batch after the current one.
+

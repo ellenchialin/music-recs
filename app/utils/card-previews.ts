@@ -9,12 +9,17 @@ export function cardId(card: Pick<RecommendationCard, "artist" | "mbid">): strin
   return card.mbid ?? normalizeArtistName(card.artist);
 }
 
-// Pending cards' ids, nearest to the record being viewed first. Next before previous, since
-// visitors flip forward more than back
+// How far from the record on screen previews are fetched ahead of time. Each uncached record costs
+// a MusicBrainz request (one a second per IP, shared on Vercel), so the rest wait until the visitor
+// gets near them; two ahead keeps the next record ready before it's flipped to
+const PREVIEW_REACH = 2;
+
+// Pending cards' ids within reach of the record being viewed, nearest first. Next before previous,
+// since visitors flip forward more than back
 export function previewQueue(cards: RecommendationCard[], active: number): string[] {
   return cards
     .map((card, index) => ({ card, offset: index - active }))
-    .filter(({ card }) => card.preview.status === "pending")
+    .filter(({ card, offset }) => card.preview.status === "pending" && Math.abs(offset) <= PREVIEW_REACH)
     .sort((a, b) => Math.abs(a.offset) - Math.abs(b.offset) || b.offset - a.offset)
     .map(({ card }) => cardId(card));
 }
