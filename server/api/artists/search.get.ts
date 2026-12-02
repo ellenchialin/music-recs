@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LastfmError } from "../../lastfm/client";
+import { logIfUpstreamFailure } from "../../utils/upstream-error";
 import { getLastfmClient } from "../../services/clients";
 import { enforceRateLimit } from "../../services/rate-limit";
 import { searchArtistSuggestions } from "../../services/artist-search";
@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
   try {
     return await searchArtists(q);
   } catch (err) {
-    if (err instanceof LastfmError) {
+    if (logIfUpstreamFailure(err)) {
       throw createError({ statusCode: 502, statusMessage: "Music data is unavailable, try again later" });
     }
     throw err;

@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../db/client";
 import { ItunesError, type ItunesClient } from "../itunes/client";
 import { LastfmError, type LastfmClient } from "../lastfm/client";
-import { withItunesBudget, withLastfmBudget } from "./external-budget";
+import { ListenbrainzError, createListenbrainzClient } from "../listenbrainz/client";
+import { createMusicbrainzClient } from "../musicbrainz/client";
+import { budgetedListenbrainzFetch, budgetedMusicbrainzFetch, withItunesBudget, withLastfmBudget } from "./external-budget";
 
 const db = getDb();
 const at = (iso: string) => new Date(`2026-11-09T${iso}Z`);
@@ -84,5 +86,105 @@ describe("withLastfmBudget", () => {
     await budgeted.getInfo("Pond");
     await expect(budgeted.getInfo("Pond")).rejects.toBeInstanceOf(LastfmError);
     expect(calls).toBe(1);
+  });
+});
+
+const mbids = (n: number) => Array.from({ length: n }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+
+// A fetch that answers each request with the next status (the last one repeats) and counts requests
+function upstream(body: unknown, ...statuses: number[]) {
+  let calls = 0;
+  const fetch = async () => {
+    const status = statuses[Math.min(calls++, statuses.length - 1)] ?? 200;
+    return new Response(JSON.stringify(body), { status });
+  };
+  return { fetch, calls: () => calls };
+}
+
+const noWait = async () => {};
+
+// The budget is charged per request sent upstream, not per method: one getArtists or getPopularity
+// call sends a request per batch of 100
+describe("budgetedMusicbrainzFetch", () => {
+  const musicbrainz = (fake: ReturnType<typeof upstream>, deps: { limit?: number; sleep?: (ms: number) => Promise<void> } = {}) =>
+    createMusicbrainzClient({ fetch: budgetedMusicbrainzFetch({ db, now: () => at("12:00:10"), fetch: fake.fetch, sleep: noWait, ...deps }) });
+
+  it("allows 60 requests a minute across the site, then rejects with a MusicbrainzError", async () => {
+    const fake = upstream({ artists: [] }, 200);
+    const client = musicbrainz(fake);
+
+    for (let i = 0; i < 60; i++) await client.searchArtists("jungle");
+    await expect(client.searchArtists("jungle")).rejects.toMatchObject({ name: "MusicbrainzError", status: 429 });
+    expect(fake.calls()).toBe(60);
+  });
+
+  it("charges every batch of a large lookup", async () => {
+    const fake = upstream({ artists: [] }, 200);
+
+    await expect(musicbrainz(fake, { limit: 1 }).getArtists(mbids(250))).rejects.toMatchObject({ status: 429 });
+    expect(fake.calls()).toBe(1);
+  });
+
+  // MusicBrainz answers 503 when its 1-a-second limit is hit, often from shared IPs; a second later
+  // it usually answers
+  it("retries a request once after a second when MusicBrainz answers 503", async () => {
+    const waits: number[] = [];
+    const fake = upstream({ artists: [] }, 503, 200);
+    const client = musicbrainz(fake, { sleep: async (ms) => void waits.push(ms) });
+
+    await expect(client.searchArtists("jungle")).resolves.toEqual([]);
+    expect(fake.calls()).toBe(2);
+    expect(waits).toEqual([1000]);
+  });
+
+  it("resends only the batch that got 503, not the ones that already succeeded", async () => {
+    const fake = upstream({ artists: [] }, 200, 503, 200);
+
+    await musicbrainz(fake).getArtists(mbids(150));
+    expect(fake.calls()).toBe(3);
+  });
+
+  it("gives up after the retry also gets 503", async () => {
+    const fake = upstream({ artists: [] }, 503);
+
+    await expect(musicbrainz(fake).searchArtists("jungle")).rejects.toMatchObject({ status: 503 });
+    expect(fake.calls()).toBe(2);
+  });
+
+  it("charges the retry to the budget", async () => {
+    const fake = upstream({ artists: [] }, 503, 200);
+
+    await expect(musicbrainz(fake, { limit: 1 }).searchArtists("jungle")).rejects.toMatchObject({ status: 429 });
+    expect(fake.calls()).toBe(1);
+  });
+
+  it("does not retry other errors", async () => {
+    const fake = upstream({ error: "Invalid query" }, 400);
+
+    await expect(musicbrainz(fake).searchArtists("jungle")).rejects.toMatchObject({ status: 400 });
+    expect(fake.calls()).toBe(1);
+  });
+});
+
+describe("budgetedListenbrainzFetch", () => {
+  const listenbrainz = (fake: ReturnType<typeof upstream>, limit?: number) =>
+    createListenbrainzClient({ fetch: budgetedListenbrainzFetch({ db, now: () => at("12:00:10"), fetch: fake.fetch, limit }) });
+
+  it("charges every batch of a large popularity lookup", async () => {
+    const fake = upstream([], 200);
+
+    await expect(listenbrainz(fake, 1).getPopularity(mbids(250))).rejects.toBeInstanceOf(ListenbrainzError);
+    expect(fake.calls()).toBe(1);
+  });
+
+  it("has a budget of its own, apart from MusicBrainz's", async () => {
+    const mb = upstream({ artists: [] }, 200);
+    await createMusicbrainzClient({
+      fetch: budgetedMusicbrainzFetch({ db, now: () => at("12:00:10"), fetch: mb.fetch, limit: 1 }),
+    }).searchArtists("jungle");
+
+    const lb = upstream([], 200);
+    await listenbrainz(lb, 1).getPopularity(mbids(1));
+    expect(lb.calls()).toBe(1);
   });
 });

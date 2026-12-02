@@ -63,7 +63,7 @@ Today: about 46 Last.fm calls. Proposed: seeds already carry MBIDs from type-ahe
 ## Design
 
 - **Clients**: `server/musicbrainz/` and `server/listenbrainz/`, each with zod schemas, recorded fixtures (`pnpm record:musicbrainz`, `pnpm record:listenbrainz`) and tests, like `server/lastfm/`. Each logs the upstream status and body before mapping a failure to 502.
-- **Budgets**: `withMusicbrainzBudget` (60/min) and `withListenbrainzBudget` (60/min) in `external-budget.ts`, replacing Last.fm's 200/min.
+- **Budgets**: `budgetedMusicbrainzFetch` (60 requests/min) and `budgetedListenbrainzFetch` (60/min) in `external-budget.ts`, replacing Last.fm's 200/min.
 - **Schema** (drizzle-kit migration):
   - `artists`: `mbid` becomes the unique key; `name_norm` stays indexed but not unique (two Steve Lacys); `listeners` becomes ListenBrainz's user count; add `disambiguation`.
   - `artist_similar`: keyed by MBID; `match` holds ListenBrainz's score scaled to 0–1 per list.
@@ -80,7 +80,7 @@ Today: about 46 Last.fm calls. Proposed: seeds already carry MBIDs from type-ahe
 Each phase is TDD and ends green; exercises marked ✎ fit the 30-minute format.
 
 1. **Clients and fixtures** ✅ 2026-12-02: `server/musicbrainz/` (plain-text search with Lucene escaping, `getArtists` by MBIDs with tags in one call, `searchByTag`) and `server/listenbrainz/` (`getSimilar` for several seeds in one call, `getPopularity` in one POST), `shared/user-agent.ts`, `pnpm record:musicbrainz` / `record:listenbrainz`. Error logging moves to phase 2 with the budgets. ✎ scaling ListenBrainz scores to 0–1 goes with phase 3.
-2. **Budgets and error logging** in `external-budget.ts`; MusicBrainz 503 back-off.
+2. **Budgets and error logging** ✅ 2026-12-02: `budgetedMusicbrainzFetch` and `budgetedListenbrainzFetch` (60 requests a minute each, site-wide) in `external-budget.ts`, passed to the clients as their `fetch`, so every batch and retry is charged; a MusicBrainz 503 is retried once after a second, resending only that request; `logIfUpstreamFailure` logs the upstream's error before the routes answer 502 (already used for Last.fm); the MusicBrainz client keeps MusicBrainz's own error text.
 3. **Schema migration** and cache modules on MBIDs. Existing Last.fm-derived rows expire on their own (decision 3).
 4. **Recommendations v3**: merge, popularity re-rank, track choice via iTunes. ✎ the iTunes track filter.
 5. **Seeds by MBID**: type-ahead with disambiguation, URL handling.

@@ -117,6 +117,16 @@ describe("errors", () => {
     expect(err).toMatchObject({ status: 503 });
   });
 
+  // So the server log says why, not just that it failed
+  it("keeps MusicBrainz's own error text in the message", async () => {
+    const { fetch } = fakeFetch(400, { error: "Invalid query: unbalanced quotes", help: "For usage, see …" });
+    const client = createMusicbrainzClient({ fetch });
+
+    const err = await client.searchArtists("jungle").catch((e: unknown) => e);
+
+    expect(err).toMatchObject({ status: 400, message: "artist search: HTTP 400, Invalid query: unbalanced quotes" });
+  });
+
   it("sends the app's User-Agent and asks for JSON", async () => {
     const { fetch, requests } = fakeFetch(200, jungle.body);
     const client = createMusicbrainzClient({ fetch });

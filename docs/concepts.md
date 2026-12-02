@@ -488,3 +488,15 @@ On a plain Node server nothing stops after a response, so background work just c
 - **The fix**: `server/plugins/vercel-wait-until.ts` sets `event.context.waitUntil` on every request to `waitUntil` from `@vercel/functions`, which finds the current request's Vercel context when it's called and does nothing off Vercel (`bridgeWaitUntil` in `server/utils/platform-wait-until.ts`). Every `event.waitUntil()` in the project works on Vercel now, and nothing changes elsewhere.
 
 **See it**: after the site has been idle for 6+ minutes, open any page, wait 5 seconds, then run `curl -sI "https://musicrecs.ellenchen.dev/api/stats" | grep -i server-timing`. `db-first` should be a few milliseconds (Neon already awake), not near a second.
+
+## 21. MBIDs: an artist's ID, not its name
+
+> **Frontend analogy**: a list's `key`. Rendering by display name (`key={user.name}`) breaks the moment two users share a name; React needs a stable ID that no other item has. An **MBID** (MusicBrainz Identifier) is that key for artists, records and songs across the open music world.
+
+An MBID is a UUID that MusicBrainz gives each entity, for example `42dd1862-7255-47ed-8584-651abce3bf53`. It never changes, even when the artist is renamed, and it is the same everywhere: ListenBrainz, Wikidata and many other services key their data by it.
+
+- **Why the app switches to it**: names are ambiguous. "Jungle" matches the UK duo and Jungle Brothers; "Steve Lacy" matches the singer and a jazz saxophonist. A name is what a person types; an MBID is what they meant. Last.fm hid this by guessing from the name; MusicBrainz shows every candidate with a disambiguation line ("US jazz saxophonist") and lets us keep the choice.
+- **How it travels**: type-ahead shows name plus disambiguation; the chosen MBID goes into the URL with the name (`?seed=Jungle&mbid=…`), so a shared link always means the same artist. The database stores data by MBID; the name is only for display.
+- **Visitor input**: anything in a URL can be edited, so an "MBID" may be garbage. `shared/utils/mbid-batches.ts` sends only well-formed MBIDs upstream, each once, in batches the APIs accept.
+
+**See it**: open `https://musicbrainz.org/search?query=steve+lacy&type=artist`. Each row is a different artist with its own MBID in the link; the disambiguation column tells them apart.

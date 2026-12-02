@@ -623,3 +623,23 @@ The server-side search cache lives in each Vercel instance's memory, so it rarel
 | 3 | `searchByTag("   ")` sent `tag:""` upstream | Return `[]` for a blank tag | Adopted | Spends the site's one-request-a-second budget for nothing |
 | 4 | `searchArtists` with a 50,000-character string | No change | Rejected by the judge | `/api/artists/search` already caps the query at 100 characters |
 | 5 | Left for later phases (unproven now) | Isolate MusicBrainz free text (names, disambiguation, tags) from prompt injection and cap its length when it reaches the reasons prompt and By vibe (phases 4 and 6); fetch timeouts; log the upstream error text when phase 2 adds logging | Noted | Nothing calls these clients yet |
+
+## 2026-12-02 · Replacing Last.fm, phase 2: budgets and error logging
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Site-wide caps for the new sources | 60 a minute each, separate counters; over budget they throw the client's own error with status 429, like Last.fm's. First built as method wrappers; changed after review to budgeted `fetch` functions (see the review below) | Adopted (plan, Design) | Both APIs allow about one call a second. Per minute rather than per second: a per-second window would fail the second of two visitors arriving together instead of letting MusicBrainz's 503 and the retry absorb the burst |
+| 2 | MusicBrainz answers 503 when it's over its per-IP limit, often from shared IPs | Retry once after 1 s; the retry takes from the budget too; other errors aren't retried | Adopted | Recording fixtures showed a 503 followed by success a second or two later. Alternative: a breaker like iTunes' (5 minutes away; too long when 503s are this common). ListenBrainz gets no retry until it shows the same problem |
+| 3 | Why the "Pro Required" cause stayed hidden | `logIfUpstreamFailure` (`server/utils/upstream-error.ts`): the three routes that answer 502 log the upstream's error name, status and message first. Applied to Last.fm now, so it covers the routes until v3 | Adopted | The visitor still only sees "Music data is unavailable". A pure helper rather than one that builds the 502: `h3` isn't a direct dependency, and the routes already own their responses |
+| 4 | MusicBrainz errors carried only the status | Keep MusicBrainz's own `error` text in the message, like the ListenBrainz and Last.fm clients | Adopted | The log line in row 3 is only as useful as the message |
+
+## 2026-12-02 · Review of phase 2 (budgets and error logging)
+
+`/review-panel` on the uncommitted phase 2 changes with security-abuse, performance and abstraction-skeptic. The skill learned to review uncommitted changes (`prepare.sh --uncommitted` applies them to each reviewer's worktree) after I pointed out that asking for a commit first made no sense.
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | S1 (security-abuse, judged must fix): the budgets charged one token per method call, but `getArtists` and `getPopularity` send a request per 100 MBIDs and `getSimilar` per 25 seeds, so "60 a minute" counted calls, not requests. A 503 retry replayed the whole method, resending batches that had already succeeded | Move the budget and the retry from around each method to around each request: `budgetedMusicbrainzFetch` / `budgetedListenbrainzFetch` return a `fetch` to hand to the client. Last.fm keeps its method wrapper (one request per method) and loses the retry hook it never used | Adopted (I asked Claude to fix it) | The reviewer's scenarios are now in `external-budget.db.test.ts`: 250 MBIDs with a budget of 1 send 1 request and reject with 429 (were 3 requests); a 503 on the second of two batches sends 3 requests (was 4). The file truncates `rate_limits` before each test, which the reviewer's version didn't, so it reruns cleanly |
+| 2 | K1, K2 (abstraction-skeptic): wrappers with no production caller yet; single-use options | No change | Rejected by the judge | Unproven (the delete-and-rerun wasn't finished), and the budgets are planned phase 2 groundwork. S1's fix removed the generic retry hook anyway |
+| 3 | Performance (four unproven items: the 1 s retry in type-ahead, the sleep holding a function, bursts within a minute, one Postgres write per request) | Measure in phase 4 when routes use the clients | Rejected for now by the judge | Nothing calls these clients yet; type-ahead searches the local `artists` table first (plan). Check whether type-ahead should skip the retry when wiring it in |
+| 4 | Security unproven: upstream text in logs (no length cap or newline stripping) | Revisit if a path from visitor input to that text appears | Noted | No such path found |

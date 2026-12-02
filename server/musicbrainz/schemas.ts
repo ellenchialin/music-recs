@@ -27,3 +27,5 @@ const artist = z
 export const artistSearchResponse = z.object({ artists: z.array(artist) }).transform((r) => r.artists);
 
 export type MusicbrainzArtist = z.output<typeof artist>;
+
+export const errorResponse = z.object({ error: z.string() });

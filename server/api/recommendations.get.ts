@@ -1,5 +1,5 @@
 import { getDb } from "../db/client";
-import { LastfmError } from "../lastfm/client";
+import { logIfUpstreamFailure } from "../utils/upstream-error";
 import { getItunesClient, getLastfmClient } from "../services/clients";
 import { enforceRateLimit } from "../services/rate-limit";
 import { SeedNotFoundError, getRecommendations } from "../services/recommendations";
@@ -27,8 +27,8 @@ export default defineEventHandler(async (event) => {
         data: { seed: err.seed, suggestions: err.suggestions },
       });
     }
-    // Don't pass Last.fm's own message on to the client
-    if (err instanceof LastfmError) {
+    // The cause goes to the log, not to the visitor
+    if (logIfUpstreamFailure(err)) {
       throw createError({ statusCode: 502, statusMessage: "Music data is unavailable, try again later" });
     }
     throw err;

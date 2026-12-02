@@ -1,6 +1,6 @@
 import { USER_AGENT } from "../../shared/user-agent";
 import { mbidBatches } from "../../shared/utils/mbid-batches";
-import { artistSearchResponse, type MusicbrainzArtist } from "./schemas";
+import { artistSearchResponse, errorResponse, type MusicbrainzArtist } from "./schemas";
 
 const SEARCH_URL = "https://musicbrainz.org/ws/2/artist";
 // Below this, matches are word overlaps ("no such artist" finds "No Doubt"), not the artist typed
@@ -38,13 +38,16 @@ export function createMusicbrainzClient({ fetch = globalThis.fetch }: { fetch?: 
     const url = new URL(SEARCH_URL);
     url.search = new URLSearchParams({ query, limit: String(limit), fmt: "json" }).toString();
     const res = await fetch(url, { headers: { "user-agent": USER_AGENT } });
-    // Over the rate limit MusicBrainz answers 503 with an HTML page
-    if (!res.ok) throw new MusicbrainzError(`${label}: HTTP ${res.status}`, res.status);
     let body: unknown;
     try {
       body = await res.json();
     } catch {
-      throw new MusicbrainzError(`${label}: HTTP ${res.status}, response is not JSON`, res.status);
+      // Over the rate limit MusicBrainz answers 503 with an HTML page
+      throw new MusicbrainzError(`${label}: HTTP ${res.status}${res.ok ? ", response is not JSON" : ""}`, res.status);
+    }
+    if (!res.ok) {
+      const error = errorResponse.safeParse(body);
+      throw new MusicbrainzError(`${label}: HTTP ${res.status}${error.success ? `, ${error.data.error}` : ""}`, res.status);
     }
     return artistSearchResponse.parse(body).filter(isRealArtist);
   }

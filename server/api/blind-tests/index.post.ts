@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { DEFAULT_POPULARITY, POPULARITY_SETTINGS } from "../../../shared/types/popularity";
 import { getDb } from "../../db/client";
-import { LastfmError } from "../../lastfm/client";
+import { logIfUpstreamFailure } from "../../utils/upstream-error";
 import { NotEnoughSongsError, createBlindTest } from "../../services/blind-tests";
 import { getItunesClient, getLastfmClient } from "../../services/clients";
 import { enforceRateLimit } from "../../services/rate-limit";
@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 422, statusMessage: "Not enough songs with previews for these artists" });
     }
     if (err instanceof SeedNotFoundError) throw createError({ statusCode: 404, statusMessage: "Artist not found" });
-    if (err instanceof LastfmError) {
+    if (logIfUpstreamFailure(err)) {
       throw createError({ statusCode: 502, statusMessage: "Music data is unavailable, try again later" });
     }
     throw err;

@@ -3,6 +3,8 @@ import type { Db } from "../db/client";
 import { rateLimits } from "../db/schema";
 import { ItunesError, type ItunesClient } from "../itunes/client";
 import { LastfmError, type LastfmClient } from "../lastfm/client";
+import { ListenbrainzError } from "../listenbrainz/client";
+import { MusicbrainzError } from "../musicbrainz/client";
 import { hitRateLimit } from "./rate-limit";
 
 // Site-wide caps on calls to external APIs. Per-IP limits alone don't help: one uncached
@@ -11,9 +13,14 @@ import { hitRateLimit } from "./rate-limit";
 // (a card's preview becomes "error" and isn't cached; a Last.fm failure becomes a 502)
 
 const MINUTE = 60_000;
-// iTunes allows about 20 a minute; Last.fm about 5 a second
+// iTunes allows about 20 a minute; Last.fm about 5 a second. MusicBrainz and ListenBrainz allow one
+// a second each (MusicBrainz per IP, and Vercel's IPs are shared, so bursts still meet 503s)
 const ITUNES_PER_MINUTE = 20;
 const LASTFM_PER_MINUTE = 200;
+const MUSICBRAINZ_PER_MINUTE = 60;
+const LISTENBRAINZ_PER_MINUTE = 60;
+// MusicBrainz's 503 means "slow down"; a second later it usually answers
+const MUSICBRAINZ_RETRY_MS = 1000;
 // How long to leave iTunes alone after it throttles us
 const BREAKER_MS = 5 * MINUTE;
 
@@ -70,4 +77,46 @@ export function withLastfmBudget<T extends Partial<LastfmClient>>(client: T, dep
     },
   ]);
   return Object.fromEntries(wrapped) as T;
+}
+
+type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+type FetchDeps = Deps & { fetch?: Fetch; sleep?: (ms: number) => Promise<void> };
+
+// The MusicBrainz and ListenBrainz clients send one request per batch, so their budgets wrap fetch
+// itself: every request, batch or retry takes from the budget, and a retry resends only the request
+// that failed. Pass the result as the client's fetch
+function budgetedFetch(
+  deps: FetchDeps,
+  budget: { name: string; limit: number; overBudget: () => Error; retryOn503Ms?: number },
+): Fetch {
+  const fetch = deps.fetch ?? globalThis.fetch;
+  const limit = deps.limit ?? budget.limit;
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const send: Fetch = async (input, init) => {
+    if (!(await takeFromBudget(deps, budget.name, limit))) throw budget.overBudget();
+    return fetch(input, init);
+  };
+  return async (input, init) => {
+    const res = await send(input, init);
+    if (res.status !== 503 || budget.retryOn503Ms === undefined) return res;
+    await sleep(budget.retryOn503Ms);
+    return send(input, init);
+  };
+}
+
+export function budgetedMusicbrainzFetch(deps: FetchDeps): Fetch {
+  return budgetedFetch(deps, {
+    name: "musicbrainz",
+    limit: MUSICBRAINZ_PER_MINUTE,
+    overBudget: () => new MusicbrainzError("skipped, over the site-wide budget", 429),
+    retryOn503Ms: MUSICBRAINZ_RETRY_MS,
+  });
+}
+
+export function budgetedListenbrainzFetch(deps: FetchDeps): Fetch {
+  return budgetedFetch(deps, {
+    name: "listenbrainz",
+    limit: LISTENBRAINZ_PER_MINUTE,
+    overBudget: () => new ListenbrainzError("skipped, over the site-wide budget", 429),
+  });
 }
