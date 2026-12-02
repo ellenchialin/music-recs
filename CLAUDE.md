@@ -66,6 +66,8 @@ Exercise rules:
 
 After each step, explain: the concept used, why it's designed this way, alternatives and trade-offs, and how I can verify it myself.
 
+Review: the session that wrote the code never reviews it. Reviewer subagents in `.claude/agents/` each take one stance in a clean context (only the diff, `SPEC.md`, this file and `docs/ai-log.md`) and back every finding with evidence: a failing test, a reproducible request or a measurement. Pick the ones the change touches: `eval-integrity` (blind test, stats), `security-abuse` (APIs, cookies, LLM cost), `performance`, `a11y` (pages, components), `abstraction-skeptic` (new layers). Then hand all findings to `judge`, which reruns the evidence and sorts them into must fix / follow-up / rejected. Judged red tests can become exercises.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
