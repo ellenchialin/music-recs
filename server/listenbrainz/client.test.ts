@@ -65,7 +65,7 @@ describe("getSimilar", () => {
     const { fetch } = fakeFetch(badMbid.status, badMbid.body);
     const client = createListenbrainzClient({ fetch });
 
-    const err = await client.getSimilar(["not-a-uuid"]).catch((e: unknown) => e);
+    const err = await client.getSimilar(["00000000-0000-4000-8000-000000000000"]).catch((e: unknown) => e);
 
     expect(err).toBeInstanceOf(ListenbrainzError);
     expect(err).toMatchObject({ status: 400 });

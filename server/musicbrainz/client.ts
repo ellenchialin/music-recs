@@ -1,4 +1,5 @@
 import { USER_AGENT } from "../../shared/user-agent";
+import { mbidBatches } from "../../shared/utils/mbid-batches";
 import { artistSearchResponse, type MusicbrainzArtist } from "./schemas";
 
 const SEARCH_URL = "https://musicbrainz.org/ws/2/artist";
@@ -10,7 +11,7 @@ const SPECIAL_PURPOSE = new Set([
   "89ad4ac3-39f7-470e-963a-56509c546377", // Various Artists
   "eec63d3c-3b81-4ad4-b1e4-7c147d4d2b61", // [no artist]
 ]);
-const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const PAGE_SIZE = 100;
 
 export class MusicbrainzError extends Error {
   constructor(
@@ -57,17 +58,21 @@ export function createMusicbrainzClient({ fetch = globalThis.fetch }: { fetch?: 
       return artists.filter((a) => a.score >= MIN_SCORE).map(({ tags: _tags, ...a }) => a);
     },
 
-    // Several artists by MBID in one call, with their tags
+    // Artists by MBID with their tags, one call per 100 (the most a search page returns)
     async getArtists(mbids: string[]): Promise<Map<string, MusicbrainzArtist>> {
-      const valid = [...new Set(mbids)].filter((m) => MBID.test(m));
-      if (valid.length === 0) return new Map();
-      const artists = await search("artist lookup", valid.map((m) => `arid:${m}`).join(" OR "), valid.length);
-      return new Map(artists.map((a) => [a.mbid, a]));
+      const byMbid = new Map<string, MusicbrainzArtist>();
+      for (const batch of mbidBatches(mbids, PAGE_SIZE)) {
+        const artists = await search("artist lookup", batch.map((m) => `arid:${m}`).join(" OR "), batch.length);
+        for (const a of artists) byMbid.set(a.mbid, a);
+      }
+      return byMbid;
     },
 
     // Artists carrying a tag, ranked by how well the tag matches, not by popularity
     async searchByTag(tag: string, { limit = 50 } = {}) {
-      return search("tag search", `tag:"${escapeLucene(tag)}"`, limit);
+      // tag:"" would match nothing useful and still spend the site's one request a second
+      if (!tag.trim()) return [];
+      return search("tag search", `tag:"${escapeLucene(tag.trim())}"`, limit);
     },
   };
 }

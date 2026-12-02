@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { USER_AGENT } from "../../shared/user-agent";
+import { mbidBatches } from "../../shared/utils/mbid-batches";
 import {
   artistPopularityResponse,
   errorResponse,
@@ -13,6 +14,10 @@ const LABS_URL = "https://labs.api.listenbrainz.org/";
 // The dataset ListenBrainz's own similar-artists page uses: listening sessions over ~20 years,
 // at most 100 artists per seed
 const SIMILAR_ALGORITHM = "session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30";
+// Seeds go in the query string: 25 keeps the URL near 1.5 kB. The app sends at most 3; batches
+// only matter if a caller passes more. Calls run one after another: both APIs allow 1 a second
+const SIMILAR_BATCH = 25;
+const POPULARITY_BATCH = 100;
 
 export class ListenbrainzError extends Error {
   constructor(
@@ -45,30 +50,36 @@ export function createListenbrainzClient({ fetch = globalThis.fetch }: { fetch?:
   }
 
   return {
-    // Similar artists for each seed, best first, in one call. A seed with no data gets []
+    // Similar artists for each seed, best first, in one call per 25 seeds. A seed with no data gets [];
+    // a value that isn't an MBID gets no entry
     async getSimilar(mbids: string[]): Promise<Map<string, SimilarArtist[]>> {
-      const bySeed = new Map<string, SimilarArtist[]>(mbids.map((m) => [m, []]));
-      if (mbids.length === 0) return bySeed;
-      const url = new URL("similar-artists/json", LABS_URL);
-      for (const mbid of mbids) url.searchParams.append("artist_mbids", mbid);
-      url.searchParams.set("algorithm", SIMILAR_ALGORITHM);
+      const bySeed = new Map<string, SimilarArtist[]>();
+      for (const batch of mbidBatches(mbids, SIMILAR_BATCH)) {
+        for (const mbid of batch) bySeed.set(mbid, []);
+        const url = new URL("similar-artists/json", LABS_URL);
+        for (const mbid of batch) url.searchParams.append("artist_mbids", mbid);
+        url.searchParams.set("algorithm", SIMILAR_ALGORITHM);
 
-      const artists = await call("similar-artists", url, {}, similarArtistsResponse);
-      for (const { referenceMbid, ...artist } of artists) bySeed.get(referenceMbid)?.push(artist);
+        const artists = await call("similar-artists", url, {}, similarArtistsResponse);
+        for (const { referenceMbid, ...artist } of artists) bySeed.get(referenceMbid)?.push(artist);
+      }
       for (const list of bySeed.values()) list.sort((a, b) => b.score - a.score);
       return bySeed;
     },
 
-    // Listener and listen counts for many artists in one call
+    // Listener and listen counts for many artists, one call per 100
     async getPopularity(mbids: string[]): Promise<Map<string, ArtistPopularity>> {
-      if (mbids.length === 0) return new Map();
-      const counts = await call(
-        "popularity/artist",
-        new URL("popularity/artist", API_URL),
-        { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ artist_mbids: mbids }) },
-        artistPopularityResponse,
-      );
-      return new Map(counts.map(({ mbid, ...c }) => [mbid, c]));
+      const byMbid = new Map<string, ArtistPopularity>();
+      for (const batch of mbidBatches(mbids, POPULARITY_BATCH)) {
+        const counts = await call(
+          "popularity/artist",
+          new URL("popularity/artist", API_URL),
+          { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ artist_mbids: batch }) },
+          artistPopularityResponse,
+        );
+        for (const { mbid, ...c } of counts) byMbid.set(mbid, c);
+      }
+      return byMbid;
     },
   };
 }

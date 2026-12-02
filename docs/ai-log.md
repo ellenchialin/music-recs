@@ -611,3 +611,15 @@ The server-side search cache lives in each Vercel instance's memory, so it rarel
 | 5 | Seed identity in URLs | Name plus MBID | Adopted | Names are ambiguous ("Jungle" finds Jungle Brothers first, "Steve Lacy" the jazz saxophonist), and popularity doesn't settle it |
 | 6 | Last.fm rows already in production | Delete at the switch | Let them expire within 30 days | v3 must treat rows without MusicBrainz data as stale |
 | 7 | Most-listened track needs a ListenBrainz token | iTunes' ordering with a feature/remix/live filter | Adopted | No account needed; a token can come later |
+
+## 2026-12-02 · Review of phase 1 (MusicBrainz and ListenBrainz clients)
+
+`/review-panel` on 53181e1 with security-abuse, performance and abstraction-skeptic. Nothing judged must fix; the follow-ups were fixed straight away.
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Seed MBIDs will come from visitors' URLs (decision 5 above), but the ListenBrainz client sent any string upstream: malformed values, the same seed 50 times, 2,000 seeds in one URL | One helper, `mbidBatches` (`shared/utils/mbid-batches.ts`): only well-formed MBIDs, each once, in batches. `getSimilar` sends 25 seeds per call, `getPopularity` 100 per POST, one call after another | Adopted (I asked Claude to fix the follow-ups) | The reviewer's red tests (`server/listenbrainz/client.abuse.test.ts`) fail without the fix and pass with it. Batches rather than a hard cap, so a caller never loses data silently; the app sends at most 3 seeds, so in practice it's one call |
+| 2 | MusicBrainz `getArtists` asked for `limit` = number of MBIDs, but a search page holds at most 100, so 500 MBIDs would return only 100 | Same helper, batches of 100, results merged | Adopted | `server/musicbrainz/client.abuse.test.ts` |
+| 3 | `searchByTag("   ")` sent `tag:""` upstream | Return `[]` for a blank tag | Adopted | Spends the site's one-request-a-second budget for nothing |
+| 4 | `searchArtists` with a 50,000-character string | No change | Rejected by the judge | `/api/artists/search` already caps the query at 100 characters |
+| 5 | Left for later phases (unproven now) | Isolate MusicBrainz free text (names, disambiguation, tags) from prompt injection and cap its length when it reaches the reasons prompt and By vibe (phases 4 and 6); fetch timeouts; log the upstream error text when phase 2 adds logging | Noted | Nothing calls these clients yet |
