@@ -2,10 +2,26 @@ import { mountSuspended, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { createError } from "h3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardPreview, RecommendationCard, RecommendationsResult } from "~~/shared/types/recommendations";
+import type { Suggestion } from "~~/shared/utils/suggestion-match";
 import RecommendationsPage from "./recommendations.vue";
 
-// Fake API: "Kokoroco" (misspelled) → 404; user seeds → Khruangbin, Nowhere; exploring X →
-// "X Friend 1", "X Friend 2"; exploring Nowhere → nothing new. Records every request
+// The fake APIs speak MBIDs like the real ones; m(name) gives each name its own fake MBID and
+// nameOf turns one back, so the assertions below can stay in names
+const ids = new Map<string, string>();
+const m = (name: string) => {
+  if (!ids.has(name)) ids.set(name, `00000000-0000-4000-8000-${String(ids.size + 1).padStart(12, "0")}`);
+  return ids.get(name)!;
+};
+const nameOf = (mbid: string) => [...ids].find(([, id]) => id === mbid)?.[0] ?? `unknown:${mbid}`;
+// A query string part for artists: names and MBIDs side by side, as the page builds them
+const artistParams = (names: string[], nameKey = "seed", mbidKey = "mbid") =>
+  [...names.map((n) => `${nameKey}=${encodeURIComponent(n)}`), ...names.map((n) => `${mbidKey}=${m(n)}`)].join("&");
+const at = (seeds: string[], explore: string[] = []) =>
+  `/recommendations?${artistParams(seeds)}${explore.length ? `&${artistParams(explore, "explore", "exploreMbid")}` : ""}`;
+
+// Fake API: "Gone" (an MBID MusicBrainz dropped) → 404; "Quiet" has no similar artists yet; user
+// seeds → Khruangbin, Nowhere; exploring X → "X Friend 1", "X Friend 2"; exploring Nowhere →
+// nothing new. Records every request, in names
 let requests: { seeds: string[]; exclude: string[] }[] = [];
 // The slider setting each request carried (null in the middle), in the same order as `requests`
 let popularityRequests: (string | null)[] = [];
@@ -13,6 +29,7 @@ let gate: Promise<void> | null = null;
 let throttled = false;
 const card = (artist: string): RecommendationCard => ({
   artist,
+  mbid: m(artist),
   score: 0.2,
   sources: ["Tame Impala"],
   track: { title: `${artist} Hit`, artworkUrl: null },
@@ -23,20 +40,19 @@ const pendingCard = (artist: string): RecommendationCard => ({ ...card(artist), 
 registerEndpoint("/api/recommendations", async (event) => {
   if (gate) await gate;
   const query = new URLSearchParams(event.path.split("?")[1]);
-  const seeds = query.getAll("seed");
-  const exclude = query.getAll("exclude");
+  const seeds = query.getAll("seed").map(nameOf);
+  const exclude = query.getAll("exclude").map(nameOf);
   requests.push({ seeds, exclude });
   popularityRequests.push(query.get("popularity"));
   if (throttled) throw createError({ statusCode: 429, statusMessage: "Too many requests, try again in a minute" });
-  if (seeds.includes("Kokoroco")) {
-    throw createError({ statusCode: 404, data: { seed: "Kokoroco", suggestions: ["Kokoroko", "LocoRoco"] } });
-  }
+  if (seeds.includes("Gone")) throw createError({ statusCode: 404, data: { seed: m("Gone") } });
   const seed = seeds[0]!;
-  const artists = !exclude.length ? ["Khruangbin", "Nowhere"] : seed === "Nowhere" ? [] : [`${seed} Friend 1`, `${seed} Friend 2`];
+  const artists =
+    seed === "Quiet" ? [] : !exclude.length ? ["Khruangbin", "Nowhere"] : seed === "Nowhere" ? [] : [`${seed} Friend 1`, `${seed} Friend 2`];
   const result: RecommendationsResult = {
     algoVersion: "v2",
     popularity: (query.get("popularity") as RecommendationsResult["popularity"] | null) ?? "balanced",
-    seeds,
+    seeds: query.getAll("seed"),
     recommendations: seed === "Slow Lane" ? ["Pond", "MGMT"].map(pendingCard) : artists.map(card),
   };
   return result;
@@ -54,19 +70,19 @@ let previewHold: "before" | "after-first" | null = null;
 let previewGate: Promise<void> = Promise.resolve();
 let previewDrop = false;
 registerEndpoint("/api/previews", (event) => {
-  const artists = new URLSearchParams(event.path.split("?")[1]).getAll("artist");
+  const artists = new URLSearchParams(event.path.split("?")[1]).getAll("artist").map(nameOf);
   previewRequests.push(artists);
   const hold = previewHold;
   const events = artists.map((artist) => {
     if ((failures[artist] ?? 0) > 0) {
       failures[artist]!--;
-      return sse("preview", { artist, track: null, preview: { status: "error" } });
+      return sse("preview", { mbid: m(artist), track: null, preview: { status: "error" } });
     }
     const found: CardPreview = {
       track: { title: `${artist} Hit`, artworkUrl: null },
       preview: { status: "available", url: `https://audio.example/${encodeURIComponent(artist)}.m4a` },
     };
-    return sse("preview", { artist, ...found });
+    return sse("preview", { mbid: m(artist), ...found });
   });
   const encoder = new TextEncoder();
   return new ReadableStream<Uint8Array>({
@@ -96,16 +112,29 @@ let reasonFirst: (string | null)[] = [];
 let reasonsMode: "ok" | "fail" | "limit" = "ok";
 registerEndpoint("/api/reasons", async (event) => {
   const query = new URLSearchParams(event.path.split("?")[1]);
-  reasonRequests.push({ seeds: query.getAll("seed"), exclude: query.getAll("exclude") });
+  reasonRequests.push({ seeds: query.getAll("seed").map(nameOf), exclude: query.getAll("exclude").map(nameOf) });
   reasonPopularity.push(query.get("popularity"));
-  reasonFirst.push(query.get("first"));
+  const first = query.get("first");
+  reasonFirst.push(first && nameOf(first));
   if (reasonsMode === "limit") return sse("stopped", { why: "limit" });
-  const khruangbin = sse("reason", { artist: "Khruangbin", reason: "Same hazy, groove-first guitar." });
+  const khruangbin = sse("reason", { artist: "Khruangbin", mbid: m("Khruangbin"), reason: "Same hazy, groove-first guitar." });
   if (reasonsMode === "fail") return khruangbin + sse("stopped", { why: "failed" });
-  return khruangbin + sse("reason", { artist: "Nowhere", reason: null }) + sse("done", {});
+  return khruangbin + sse("reason", { artist: "Nowhere", mbid: m("Nowhere"), reason: null }) + sse("done", {});
+});
+
+// Fake type-ahead: two bands called Jungle, one Quiet; nothing for "Nobody"
+let searches: string[] = [];
+registerEndpoint("/api/artists/search", (event) => {
+  const q = new URLSearchParams(event.path.split("?")[1]).get("q") ?? "";
+  searches.push(q);
+  if (q === "Quiet") return [{ name: "Quiet", mbid: m("Quiet"), disambiguation: "new local band", listeners: null }];
+  if (q !== "Jungle") return [];
+  const jungle = (mbid: string, disambiguation: string): Suggestion => ({ name: "Jungle", mbid, disambiguation, listeners: null });
+  return [jungle(m("Jungle"), "UK modern soul collective"), jungle(m("Jungle (FR)"), "French hip hop group")];
 });
 
 beforeEach(() => {
+  searches = [];
   reasonRequests = [];
   reasonPopularity = [];
   reasonFirst = [];
@@ -130,7 +159,8 @@ afterEach(() => {
   mounted.splice(0).forEach((page) => page.unmount());
 });
 
-const SEEDS = "/recommendations?seed=Tame%20Impala&seed=Kokoroko";
+const SEEDS = at(["Tame Impala", "Kokoroko"]);
+const SLOW = at(["Slow Lane"]);
 type Page = Awaited<ReturnType<typeof mountSuspended<typeof RecommendationsPage>>>;
 const open = async (route: string) => {
   const page = await mountSuspended(RecommendationsPage, { route });
@@ -146,7 +176,9 @@ const crumbLink = (page: Page, text: string) =>
 const button = (page: Page, label: string) => page.findAll("button").find((b) => b.attributes("aria-label") === label);
 // Compare parsed queries: Vue Router encodes spaces as "+"
 const currentQuery = () => useRouter().currentRoute.value.query;
-const SEEDS_QUERY = { seed: ["Tame Impala", "Kokoroko"] };
+const SEEDS_QUERY = { seed: ["Tame Impala", "Kokoroko"], mbid: [m("Tame Impala"), m("Kokoroko")] };
+// How the page writes the seeds into links (Vue Router encodes spaces as "+")
+const SEEDS_HREF = `seed=Tame+Impala&seed=Kokoroko&mbid=${m("Tame Impala")}&mbid=${m("Kokoroko")}`;
 
 describe("recommendations page", () => {
   it("recommends from the seeds in the URL", async () => {
@@ -159,7 +191,7 @@ describe("recommendations page", () => {
   it("links home with the seeds so they can be changed", async () => {
     const page = await open(SEEDS);
     await vi.waitFor(() => expect(crumbs(page)).toEqual(["Home", "Tame Impala + Kokoroko"]));
-    expect(crumbLink(page, "Home").attributes("href")).toBe("/?seed=Tame+Impala&seed=Kokoroko");
+    expect(crumbLink(page, "Home").attributes("href")).toBe(`/?${SEEDS_HREF}`);
   });
 
   it("links to a taste check of these seeds", async () => {
@@ -167,7 +199,7 @@ describe("recommendations page", () => {
     await vi.waitFor(() => expect(recordNames(page)).toHaveLength(2));
     // Asks the visitor's question rather than naming the feature
     const link = page.findAll("a").find((a) => a.text().includes("Fit your taste?"))!;
-    expect(link.attributes("href")).toBe("/taste-check?seed=Tame+Impala&seed=Kokoroko");
+    expect(link.attributes("href")).toBe(`/taste-check?${SEEDS_HREF}`);
   });
 
   it("explores by adding a level to the URL", async () => {
@@ -177,14 +209,14 @@ describe("recommendations page", () => {
     await button(page, "Explore artists like Khruangbin")!.trigger("click");
 
     await vi.waitFor(() => expect(heading(page)).toBe("More like Khruangbin"));
-    expect(currentQuery()).toEqual({ ...SEEDS_QUERY, explore: ["Khruangbin"] });
+    expect(currentQuery()).toEqual({ ...SEEDS_QUERY, explore: ["Khruangbin"], exploreMbid: [m("Khruangbin")] });
     expect(recordNames(page)).toEqual(["Khruangbin Friend 1", "Khruangbin Friend 2"]);
     expect(crumbs(page)).toEqual(["Home", "Tame Impala + Kokoroko", "Khruangbin"]);
     expect(requests.at(-1)).toEqual({ seeds: ["Khruangbin"], exclude: ["Tame Impala", "Kokoroko", "Khruangbin", "Nowhere"] });
   });
 
   it("opens a shared link that explored a level", async () => {
-    const page = await open(`${SEEDS}&explore=Khruangbin`);
+    const page = await open(at(["Tame Impala", "Kokoroko"], ["Khruangbin"]));
     await vi.waitFor(() => expect(heading(page)).toBe("More like Khruangbin"));
     expect(requests).toEqual([
       { seeds: ["Tame Impala", "Kokoroko"], exclude: [] },
@@ -203,7 +235,7 @@ describe("recommendations page", () => {
 
     // Clicking <a> doesn't navigate in happy-dom; check the href and navigate with the router
     const href = crumbLink(page, "Tame Impala + Kokoroko").attributes("href")!;
-    expect(href).toBe("/recommendations?seed=Tame+Impala&seed=Kokoroko");
+    expect(href).toBe(`/recommendations?${SEEDS_HREF}`);
     await useRouter().push(href);
 
     await vi.waitFor(() => expect(heading(page)).toBe("Recommended for you"));
@@ -212,7 +244,7 @@ describe("recommendations page", () => {
   });
 
   it("hides Explore three levels deep", async () => {
-    const page = await open(`${SEEDS}&explore=Khruangbin&explore=Khruangbin%20Friend%201&explore=Khruangbin%20Friend%201%20Friend%201`);
+    const page = await open(at(["Tame Impala", "Kokoroko"], ["Khruangbin", "Khruangbin Friend 1", "Khruangbin Friend 1 Friend 1"]));
     await vi.waitFor(() => expect(heading(page)).toBe("More like Khruangbin Friend 1 Friend 1"));
     expect(page.text()).not.toContain("Explore from here");
   });
@@ -229,13 +261,84 @@ describe("recommendations page", () => {
     expect(button(page, "Explore artists like Khruangbin")).toBeDefined();
   });
 
-  it("suggests a fix when a seed is not found", async () => {
-    const page = await open("/recommendations?seed=Tame%20Impala&seed=Kokoroco");
-    await vi.waitFor(() => expect(page.text()).toContain('Can\'t find "Kokoroco"'));
+  // Links from before MBIDs, and By vibe picks, name an artist without saying which one
+  it("asks which artist a name meant, then recommends from the one picked", async () => {
+    const page = await open("/recommendations?seed=Jungle&seed=Kokoroko&mbid=&mbid=" + m("Kokoroko"));
+    await vi.waitFor(() => expect(page.text()).toContain('Which "Jungle"?'));
+    expect(page.text()).toContain("UK modern soul collective");
+    expect(page.text()).toContain("French hip hop group");
+    expect(requests).toEqual([]);
 
-    await page.findAll("button").find((b) => b.text() === "Kokoroko")!.trigger("click");
+    await page.findAll("button").find((b) => b.text().includes("UK modern soul collective"))!.trigger("click");
 
-    await vi.waitFor(() => expect(currentQuery()).toEqual(SEEDS_QUERY));
+    await vi.waitFor(() => expect(currentQuery()).toEqual({ seed: ["Jungle", "Kokoroko"], mbid: [m("Jungle"), m("Kokoroko")] }));
+    await vi.waitFor(() => expect(recordNames(page)).toEqual(["Khruangbin", "Nowhere"]));
+    expect(requests).toEqual([{ seeds: ["Jungle", "Kokoroko"], exclude: [] }]);
+    expect(searches).toEqual(["Jungle"]);
+  });
+
+  // Review A1: the clicked button disappears with its panel, so focus fell back to the page body
+  describe("focus after leaving the which-artist panel", () => {
+    const openAttached = async (route: string) => {
+      const page = await mountSuspended(RecommendationsPage, { route, attachTo: document.body });
+      mounted.push(page);
+      return page;
+    };
+    const focusedHeading = () => (document.activeElement?.tagName === "H1" ? document.activeElement.textContent?.trim() : null);
+
+    it("moves focus to the records' heading after the visitor picks an artist", async () => {
+      const page = await openAttached(`/recommendations?seed=Jungle&seed=Kokoroko&mbid=&mbid=${m("Kokoroko")}`);
+      await vi.waitFor(() => expect(page.text()).toContain('Which "Jungle"?'));
+
+      await page.findAll("button").find((b) => b.text().includes("UK modern soul collective"))!.trigger("click");
+
+      await vi.waitFor(() => expect(focusedHeading()).toBe("Recommended for you"));
+    });
+
+    it("moves focus to the records' heading after the visitor removes a name", async () => {
+      const page = await openAttached(`/recommendations?seed=Nobody&seed=Kokoroko&mbid=&mbid=${m("Kokoroko")}`);
+      await vi.waitFor(() => expect(page.text()).toContain('Can\'t find "Nobody"'));
+
+      await page.findAll("button").find((b) => b.text() === 'Remove "Nobody"')!.trigger("click");
+
+      await vi.waitFor(() => expect(focusedHeading()).toBe("Recommended for you"));
+    });
+
+    it("moves focus to the next panel's heading when the picked artist has no listening data", async () => {
+      const page = await openAttached(`/recommendations?seed=Quiet&mbid=`);
+      await vi.waitFor(() => expect(page.text()).toContain('Which "Quiet"?'));
+
+      await page.findAll("button").find((b) => b.text().includes("new local band"))!.trigger("click");
+
+      await vi.waitFor(() => expect(focusedHeading()).toBe("Not enough listening data yet"));
+    });
+  });
+
+  it("offers to remove a name no artist matches", async () => {
+    const page = await open(`/recommendations?seed=Nobody&seed=Kokoroko&mbid=&mbid=${m("Kokoroko")}`);
+    await vi.waitFor(() => expect(page.text()).toContain('Can\'t find "Nobody"'));
+
+    await page.findAll("button").find((b) => b.text() === 'Remove "Nobody"')!.trigger("click");
+
+    await vi.waitFor(() => expect(currentQuery()).toEqual({ seed: ["Kokoroko"], mbid: [m("Kokoroko")] }));
+  });
+
+  // An MBID merged or deleted on MusicBrainz since the link was shared
+  it("names a seed MusicBrainz no longer knows and offers to remove it", async () => {
+    const page = await open(at(["Gone", "Kokoroko"]));
+    await vi.waitFor(() => expect(page.text()).toContain('Can\'t find "Gone"'));
+
+    await page.findAll("button").find((b) => b.text() === 'Remove "Gone"')!.trigger("click");
+
+    await vi.waitFor(() => expect(currentQuery()).toEqual({ seed: ["Kokoroko"], mbid: [m("Kokoroko")] }));
+  });
+
+  // ListenBrainz has no similar artists for very new or very local artists
+  it("says when there isn't enough listening data for the seeds yet", async () => {
+    const page = await open(at(["Quiet"]));
+    await vi.waitFor(() => expect(page.text()).toContain("Not enough listening data yet"));
+    expect(page.text()).toContain("There are no similar artists for Quiet yet");
+    expect(page.find('[aria-roledescription="slide"]').exists()).toBe(false);
   });
 
   it("asks for an artist when the URL has no seeds", async () => {
@@ -290,7 +393,7 @@ describe("recommendations page", () => {
   });
 
   it("shows the records first and fills in previews that weren't cached", async () => {
-    const page = await open("/recommendations?seed=Slow%20Lane");
+    const page = await open(SLOW);
     await vi.waitFor(() => expect(recordNames(page)).toEqual(["Pond", "MGMT"]));
     await vi.waitFor(() => expect(button(page, "Play preview of Pond Hit")).toBeDefined());
     // One request for the page, not one per record: requests that arrive together make Vercel
@@ -301,7 +404,7 @@ describe("recommendations page", () => {
   it("keeps Retry working while the rest of the page's previews are still on their way", async () => {
     failures = { Pond: 1 };
     const release = holdPreviews("after-first");
-    const page = await open("/recommendations?seed=Slow%20Lane");
+    const page = await open(SLOW);
     await vi.waitFor(() => expect(page.text()).toContain("Preview failed to load"));
 
     await page.findAll("button").find((b) => b.text() === "Retry")!.trigger("click");
@@ -314,7 +417,7 @@ describe("recommendations page", () => {
   // One tap instead of one per card, in one request
   it("retries every failed preview of the page together, the tapped one first", async () => {
     failures = { Pond: 1, MGMT: 1 };
-    const page = await open("/recommendations?seed=Slow%20Lane");
+    const page = await open(SLOW);
     await vi.waitFor(() => expect(page.text()).toContain("Preview failed to load"));
 
     await page.findAll("button").find((b) => b.text() === "Retry")!.trigger("click");
@@ -325,7 +428,7 @@ describe("recommendations page", () => {
 
   it("offers a retry for previews the stream never sent", async () => {
     previewDrop = true;
-    const page = await open("/recommendations?seed=Slow%20Lane");
+    const page = await open(SLOW);
     await vi.waitFor(() => expect(button(page, "Play preview of Pond Hit")).toBeDefined());
 
     await button(page, "Next record")!.trigger("click");
@@ -335,7 +438,7 @@ describe("recommendations page", () => {
 
   it("retries only the preview that failed", async () => {
     failures = { Pond: 1 };
-    const page = await open("/recommendations?seed=Slow%20Lane");
+    const page = await open(SLOW);
     await vi.waitFor(() => expect(page.text()).toContain("Preview failed to load"));
 
     await page.findAll("button").find((b) => b.text() === "Retry")!.trigger("click");
@@ -350,7 +453,7 @@ describe("recommendations page", () => {
   // the preview on screen matters more than its reason, so it goes alone
   it("asks for reasons only once the first missing preview has arrived", async () => {
     const release = holdPreviews("before");
-    const page = await open("/recommendations?seed=Slow%20Lane");
+    const page = await open(SLOW);
     await vi.waitFor(() => expect(previewRequests).toHaveLength(1));
     await new Promise((r) => setTimeout(r, 50));
     expect(reasonRequests).toEqual([]);
@@ -448,15 +551,15 @@ describe("popularity setting", () => {
     const page = await open(`${SEEDS}&popularity=obscure`);
     await vi.waitFor(() => expect(recordNames(page)).toHaveLength(2));
     const tasteCheck = page.findAll("a").find((a) => a.text().includes("Fit your taste?"))!;
-    expect(tasteCheck.attributes("href")).toBe("/taste-check?seed=Tame+Impala&seed=Kokoroko&popularity=obscure");
+    expect(tasteCheck.attributes("href")).toBe(`/taste-check?${SEEDS_HREF}&popularity=obscure`);
 
     await button(page, "Explore artists like Khruangbin")!.trigger("click");
 
     await vi.waitFor(() => expect(heading(page)).toBe("More like Khruangbin"));
-    expect(currentQuery()).toEqual({ ...SEEDS_QUERY, explore: ["Khruangbin"], popularity: "obscure" });
+    expect(currentQuery()).toEqual({ ...SEEDS_QUERY, explore: ["Khruangbin"], exploreMbid: [m("Khruangbin")], popularity: "obscure" });
     expect(popularityRequests).toEqual(["obscure", "obscure"]);
     expect(crumbLink(page, "Tame Impala + Kokoroko").attributes("href")).toBe(
-      "/recommendations?seed=Tame+Impala&seed=Kokoroko&popularity=obscure",
+      `/recommendations?${SEEDS_HREF}&popularity=obscure`,
     );
     await vi.waitFor(() => expect(reasonPopularity).toEqual(["obscure", "obscure"]));
   });

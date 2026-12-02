@@ -23,9 +23,10 @@ Run `nvm use` first (Node 24; Nuxt doesn't support Homebrew's Node 25).
 | `pnpm db:generate` / `pnpm db:migrate` | Generate / apply migrations with drizzle-kit (schema in `server/db/schema.ts`) |
 | `pnpm db:studio` | Drizzle Studio for browsing tables |
 | `pnpm db:sandbox` | psql into `music_test` |
-| `pnpm record:lastfm` | Re-record `server/lastfm/fixtures/` from the real Last.fm API (needs `LASTFM_API_KEY` in `.env`; tests don't) |
 | `pnpm record:itunes` | Re-record `server/itunes/fixtures/` from the real iTunes Search API (no key needed) |
-| `pnpm record:reasons` | Ask Claude for real reasons for a few seed sets, print them for a quality check and save the first answer's raw event stream to `server/llm/fixtures/`. The only deliberate Claude call: run by hand when the prompt changes (needs `ANTHROPIC_API_KEY`, `LASTFM_API_KEY` and `pnpm db:up`) |
+| `pnpm record:musicbrainz` / `pnpm record:listenbrainz` | Re-record `server/musicbrainz/fixtures/` / `server/listenbrainz/fixtures/` (no key; MusicBrainz allows 1 request a second and often answers 503, so the script waits and retries) |
+| `pnpm record:genres` | Re-record MusicBrainz's genre list into `server/musicbrainz/genres.json` (one request, no key). The Taste Check's control genre must be on it |
+| `pnpm record:reasons` | Ask Claude for real reasons for a few seed sets, print them for a quality check and save the first answer's raw event stream to `server/llm/fixtures/`. The only deliberate Claude call: run by hand when the prompt changes (needs `ANTHROPIC_API_KEY` and `pnpm db:up`) |
 | `graphify update .` | Rebuild the code knowledge graph in `graphify-out/` (local, no LLM). Install once: `python3 -m venv ~/.local/share/graphify-venv && ~/.local/share/graphify-venv/bin/pip install graphifyy`, then link `bin/graphify` into `~/.local/bin` |
 
 CI (`.github/workflows/ci.yml`) runs typecheck → lint → test, and E2E in a parallel job.
@@ -34,7 +35,7 @@ CI (`.github/workflows/ci.yml`) runs typecheck → lint → test, and E2E in a p
 
 - **TDD**: write a failing test → write the least code to pass → refactor. Every feature has a test before its implementation.
 - The recommendation algorithm, sorting and rating statistics are pure functions in `server/utils/`, with tests next to the file (`*.test.ts`).
-- External API (Last.fm, iTunes) and LLM responses are always validated with zod. Tests use recorded fixtures, never the real APIs.
+- External API (MusicBrainz, ListenBrainz, iTunes) and LLM responses are always validated with zod. Tests use recorded fixtures, never the real APIs.
 - Environment variables are read through zod schemas, never directly from `process.env`.
 - **UI theme**: retro-modern futuristic cyberpunk, with colors from my reference illustration (flat pink background, teal sun, thick navy ink lines, slate, plum, coral). Use only the tokens in `@theme` in `app/assets/css/main.css` (`bg-pink`, `text-ink`, `bg-teal`…) and `font-wide` (wide Archivo headings), never raw colors; add a token if one is missing. Flat fills and thick ink lines (`border-3 border-ink`); **no gradients, glows, shadows or monospace fonts**. Panels have square corners; circles are only for the sun and small icon controls (play buttons, the info badge). Effects wait for the day 7 polish.
 - **No `!important`** (including Tailwind's `!` modifier). When rules conflict, make them mutually exclusive with variants (`short` / `tall` / `wide` in `main.css`, or `max-*` ranges) instead of relying on order.
@@ -49,24 +50,18 @@ CI (`.github/workflows/ci.yml`) runs typecheck → lint → test, and E2E in a p
 
 My background: frontend engineer (4 years of React and TypeScript, some Vue). On my previous project (job-alert-triage) I learned Postgres, Drizzle, API routes, transactions, idempotent writes, advisory locks and evals.
 
-This project keeps that project's learning loop, plus TDD:
+This project keeps that project's learning loop, plus TDD. Since 2026-12-02 there are no exercises: Claude writes all the code and keeps explaining it (`docs/exercises/` stays as a record).
 
 1. **Concept first**: explain new concepts with frontend analogies and add them to `docs/concepts.md`.
 2. **Demo** (Claude): write the tests first and explain in plain words what each one checks; then write the implementation and walk through it.
 3. **See the result**: not just green tests, but the result itself: the page, the API's JSON, the tables in Drizzle Studio.
-4. **My turn**: Claude gives a failing test and hints, and I write the implementation. When I'm stuck, give hints first; give code only when I ask.
-5. **Review** (Claude): ask "what if…" questions and have me add a test case.
+4. **Review** (Claude): raise "what if…" cases and cover the ones that matter with tests.
 
-Exercise rules:
-
-- Exercises go in `docs/exercises/NN-<topic>.md`. Unfinished functions throw `new Error("TODO: exercise N")`, and their tests start red.
-- Copyable code blocks must run as-is, with no `?` placeholders.
-- One new concept per exercise.
-- The schedule is one week, so exercises are small: each fits in 30 minutes.
+Copyable code blocks in docs must run as-is, with no `?` placeholders.
 
 After each step, explain: the concept used, why it's designed this way, alternatives and trade-offs, and how I can verify it myself.
 
-Review: the session that wrote the code never reviews it. Reviewer subagents in `.claude/agents/` each take one stance in a clean context (only the diff, `SPEC.md`, this file and `docs/ai-log.md`) and back every finding with evidence: a failing test, a reproducible request or a measurement. Pick the ones the change touches: `eval-integrity` (blind test, stats), `security-abuse` (APIs, cookies, LLM cost), `performance`, `a11y` (pages, components), `abstraction-skeptic` (new layers). Then hand all findings to `judge`, which reruns the evidence and sorts them into must fix / follow-up / rejected. Judged red tests can become exercises. `/review-panel [range] [reviewer…]` runs all of this; only I start it (it's several agents and a build), but suggest it in one line when a finished feature, a change before a PR or deploy, or a change to `server/api`, rate limits, the LLM or the blind test hasn't been reviewed. Not for docs-only changes or my own exercise solutions.
+Review: the session that wrote the code never reviews it. Reviewer subagents in `.claude/agents/` each take one stance in a clean context (only the diff, `SPEC.md`, this file and `docs/ai-log.md`) and back every finding with evidence: a failing test, a reproducible request or a measurement. Pick the ones the change touches: `eval-integrity` (blind test, stats), `security-abuse` (APIs, cookies, LLM cost), `performance`, `a11y` (pages, components), `abstraction-skeptic` (new layers). Then hand all findings to `judge`, which reruns the evidence and sorts them into must fix / follow-up / rejected. `/review-panel [range] [reviewer…]` runs all of this; only I start it (it's several agents and a build), but suggest it in one line when a finished feature, a change before a PR or deploy, or a change to `server/api`, rate limits, the LLM or the blind test hasn't been reviewed. Not for docs-only changes.
 
 ## graphify
 

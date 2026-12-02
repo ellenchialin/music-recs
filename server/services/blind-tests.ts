@@ -2,25 +2,27 @@ import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { blindTestItems, blindTests, visitors } from "../db/schema";
 import type { ItunesClient } from "../itunes/client";
-import type { LastfmClient } from "../lastfm/client";
-import { getArtist } from "../cache/lastfm";
-import { getTagChart } from "../cache/tag-charts";
-import { getArtistTrack } from "../cache/tracks";
+import type { ListenbrainzClient } from "../listenbrainz/client";
+import type { MusicbrainzClient } from "../musicbrainz/client";
+import { getArtistsByMbid } from "../cache/artists";
+import { getArtistSongs } from "../cache/artist-songs";
+import { getGenreChart } from "../cache/genre-charts";
+import { normalizeArtistName } from "../../shared/utils/normalize-artist-name";
 import { computeGroupStats, computeStats, pickRound, pickTopTag, type Song } from "../utils/blind-test";
 import { ALGO_VERSION } from "../utils/recommend/recommend";
-import { mapLimit } from "../utils/map-limit";
 import { DEFAULT_POPULARITY, POPULARITY_SETTINGS, type Popularity } from "../../shared/types/popularity";
 import type { PopularityStats, VersionStats } from "../../shared/types/stats";
-import { normalizeArtistName } from "../../shared/utils/normalize-artist-name";
 import { getRecommendations } from "./recommendations";
 
 // A blind-test round: recommended songs mixed with same-genre control songs, played without names.
-// Which songs were recommended stays on the server until the round is rated
+// Which songs were recommended stays on the server until the round is rated. Built on v3: seeds
+// are MBIDs, and the control songs come from MusicBrainz's artists for the seeds' shared genre
 
 type Deps = {
   db: Db;
-  lastfm: Pick<LastfmClient, "getInfo" | "getSimilar" | "getTopTracks" | "searchArtists" | "getTagTopArtists">;
-  itunes: Pick<ItunesClient, "searchTracks">;
+  musicbrainz: Pick<MusicbrainzClient, "getArtists" | "getAppleMusicArtistId" | "searchByTag">;
+  listenbrainz: Pick<ListenbrainzClient, "getSimilar" | "getPopularity">;
+  itunes: Pick<ItunesClient, "searchArtists" | "lookupSongs">;
   now: Date;
   random?: () => number;
 };
@@ -44,38 +46,43 @@ export class BlindTestRatedError extends Error {
   }
 }
 
-// Control candidates to look up; each may cost an iTunes search, so keep it small
+// Control candidates to look up: their songs come in one iTunes request per store, but each may
+// cost a MusicBrainz link request, so keep it small
 const CONTROL_CANDIDATES = 6;
-const CONCURRENCY = 3;
 
 export async function createBlindTest(
   deps: Deps,
   { visitorId, seeds, popularity }: { visitorId: string; seeds: string[]; popularity?: Popularity },
 ): Promise<{ id: string; songs: { position: number; previewUrl: string }[] }> {
   const random = deps.random ?? Math.random;
-  const result = await getRecommendations(deps, { seeds, popularity });
+  const result = await getRecommendations(deps, { seeds, popularity, previews: "wait" });
+  const seedMbids = [...new Set(seeds.map((m) => m.toLowerCase()))];
 
   const recommended: Song[] = result.recommendations.flatMap((r) =>
     r.preview.status === "available" && r.track ? [{ artist: r.artist, title: r.track.title, previewUrl: r.preview.url }] : [],
   );
 
-  // Seeds are cached by getRecommendations, so this doesn't call Last.fm again
-  const seedArtists = await Promise.all(result.seeds.map((name) => getArtist(deps, name)));
-  const controlTag = pickTopTag(seedArtists.map((a) => a.tags));
+  // Seeds are cached by getRecommendations, so this doesn't call MusicBrainz again
+  const seedArtists = await getArtistsByMbid(deps, seedMbids);
+  const controlTag = pickTopTag(seedMbids.map((m) => seedArtists.get(m)?.tags ?? []));
   if (!controlTag) throw new NotEnoughSongsError();
 
-  const taken = new Set([...result.seeds, ...result.recommendations.map((r) => r.artist)].map(normalizeArtistName));
-  const chart = (await getTagChart(deps, controlTag)).filter((name) => !taken.has(normalizeArtistName(name)));
-  const candidates: string[] = [];
+  // By MBID and by name, as v2 did: another MusicBrainz artist called Nirvana, without an Apple
+  // Music link, is found by iTunes' name search, which gives the famous one: the seed
+  const takenMbids = new Set([...seedMbids, ...result.recommendations.flatMap((r) => (r.mbid ? [r.mbid] : []))]);
+  const takenNames = new Set(
+    [...[...seedArtists.values()].map((a) => a.name), ...result.recommendations.map((r) => r.artist)].map(normalizeArtistName),
+  );
+  const chart = (await getGenreChart(deps, controlTag)).filter((a) => !takenMbids.has(a.mbid) && !takenNames.has(normalizeArtistName(a.name)));
+  const candidates: typeof chart = [];
   while (candidates.length < CONTROL_CANDIDATES && chart.length) {
     candidates.push(chart.splice(Math.floor(random() * chart.length), 1)[0]!);
   }
-  const control = (
-    await mapLimit(candidates, CONCURRENCY, async (artist): Promise<Song | null> => {
-      const track = await getArtistTrack(deps, artist).catch(() => null);
-      return track?.previewUrl ? { artist: track.artistName, title: track.title, previewUrl: track.previewUrl } : null;
-    })
-  ).filter((s): s is Song => s !== null);
+  const songs = await getArtistSongs(deps, candidates).catch(() => new Map<string, never>());
+  const control = candidates.flatMap((a): Song[] => {
+    const song = songs.get(a.mbid);
+    return song?.title && song.previewUrl ? [{ artist: a.name, title: song.title, previewUrl: song.previewUrl }] : [];
+  });
 
   const round = pickRound({ recommended, control, random });
   if (!round) throw new NotEnoughSongsError();
@@ -86,7 +93,8 @@ export async function createBlindTest(
       .insert(blindTests)
       .values({
         visitorId,
-        seeds: result.seeds,
+        // MBIDs from v3 on (v2 rounds hold names); only for looking into a round later
+        seeds: seedMbids,
         algoVersion: result.algoVersion,
         popularity: result.popularity,
         controlTag,
@@ -155,7 +163,8 @@ export async function getBlindTestStats(db: Db): Promise<VersionStats[]> {
   return computeStats(rows.map((r) => ({ ...r, rating: r.rating! })));
 }
 
-// The current algorithm version's rated rounds per slider setting, in slider order
+// The current algorithm version's rated rounds per slider setting, in slider order. v3 since the
+// Taste Check moved to MusicBrainz and ListenBrainz
 export async function getPopularityStats(db: Db): Promise<PopularityStats[]> {
   const rows = await db
     .select({

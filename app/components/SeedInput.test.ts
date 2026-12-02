@@ -4,20 +4,32 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useSeedsStore } from "~/stores/seeds";
 import SeedInput from "./SeedInput.vue";
 
+const artist = (name: string, mbid: string, listeners: number | null, disambiguation: string | null = null) => ({
+  name,
+  mbid,
+  disambiguation,
+  listeners,
+});
+const TAME = artist("Tame Impala", "mbid-tame", 3_000_000);
+const JENNIE = artist("Tame Impala, JENNIE", "mbid-jennie", 50_000);
+const POND = artist("Pond", "mbid-pond", null);
+const STEVE_SINGER = artist("Steve Lacy", "mbid-steve-singer", 900_000, "US singer, guitarist");
+const STEVE_SAX = artist("Steve Lacy", "mbid-steve-sax", 20_000, "US jazz saxophonist");
+const ref = (a: { name: string; mbid: string }) => ({ name: a.name, mbid: a.mbid });
+
 const searched: string[] = [];
 // Fake search API: the same two artists for any query, 429 for queries starting with "busy",
-// nothing for "zzq…". Waits for `gate` when one is set, like a slow Last.fm
+// nothing for "zzq…". Waits for `gate` when one is set, like a slow MusicBrainz
 let gate: Promise<void> | null = null;
 registerEndpoint("/api/artists/search", async (event) => {
   const q = new URLSearchParams(event.path.split("?")[1]).get("q") ?? "";
   searched.push(q);
   if (gate) await gate;
   if (q.startsWith("busy")) throw createError({ statusCode: 429, statusMessage: "Too many requests" });
+  if (q.startsWith("broken")) throw createError({ statusCode: 500, statusMessage: "Server Error" });
   if (q.startsWith("zzq")) return [];
-  return [
-    { name: "Tame Impala", listeners: 3_000_000 },
-    { name: "Tame Impala, JENNIE", listeners: 50_000 },
-  ];
+  if (q.startsWith("steve")) return [STEVE_SINGER, STEVE_SAX];
+  return [TAME, JENNIE];
 });
 
 // Fake instant search over names we already know: only "tame…" and "pon…" match.
@@ -31,8 +43,8 @@ registerEndpoint("/api/artists/known", (event) => {
     knownFailures[q]!--;
     throw createError({ statusCode: 429, statusMessage: "Too many requests" });
   }
-  if (q.startsWith("tame")) return [{ name: "Tame Impala", listeners: 3_000_000 }];
-  if (q.startsWith("pon")) return [{ name: "Pond", listeners: null }];
+  if (q.startsWith("tame")) return [TAME];
+  if (q.startsWith("pon")) return [POND];
   return [];
 });
 
@@ -53,7 +65,7 @@ async function mountInput() {
   return { wrapper, input: wrapper.get("input"), store: useSeedsStore() };
 }
 
-// Waits for Last.fm's answer too, not just the instant matches shown before it
+// Waits for MusicBrainz's answer too, not just the instant matches shown before it
 async function typeAndWaitForOptions(wrapper: Awaited<ReturnType<typeof mountInput>>["wrapper"], text: string) {
   await wrapper.get("input").setValue(text);
   await vi.waitFor(
@@ -66,12 +78,35 @@ async function typeAndWaitForOptions(wrapper: Awaited<ReturnType<typeof mountInp
 }
 
 describe("SeedInput", () => {
-  it("adds the typed name on Enter and clears the box", async () => {
-    const { input, store } = await mountInput();
-    await input.setValue("Kokoroko");
+  // Names are ambiguous, so a seed is always an artist MusicBrainz knows
+  it("adds the top suggestion on Enter and clears the box", async () => {
+    const { wrapper, input, store } = await mountInput();
+    await typeAndWaitForOptions(wrapper, "tame");
     await input.trigger("keydown", { key: "Enter" });
-    expect(store.seeds).toEqual(["Kokoroko"]);
+    expect(store.seeds).toEqual([ref(TAME)]);
     expect((input.element as HTMLInputElement).value).toBe("");
+  });
+
+  it("waits for the search when Enter comes first, then adds the top match", async () => {
+    let release!: () => void;
+    gate = new Promise((r) => (release = r));
+    const { input, store } = await mountInput();
+    await input.setValue("kokoroko");
+    await input.trigger("keydown", { key: "Enter" });
+    expect(store.seeds).toEqual([]);
+    release();
+    await vi.waitFor(() => expect(store.seeds).toEqual([ref(TAME)]), { timeout: 2000 });
+  });
+
+  it("shows the disambiguation that tells same-name artists apart", async () => {
+    const { wrapper, store } = await mountInput();
+    await typeAndWaitForOptions(wrapper, "steve lacy");
+    expect(wrapper.findAll('[role="option"]').map((o) => o.text())).toEqual([
+      expect.stringContaining("US singer, guitarist"),
+      expect.stringContaining("US jazz saxophonist"),
+    ]);
+    await wrapper.findAll('[role="option"]')[1]!.trigger("mousedown");
+    expect(store.seeds).toEqual([ref(STEVE_SAX)]);
   });
 
   it("shows suggestions and adds the one clicked", async () => {
@@ -82,16 +117,17 @@ describe("SeedInput", () => {
       expect.stringContaining("Tame Impala, JENNIE"),
     ]);
     await wrapper.findAll('[role="option"]')[0]!.trigger("mousedown");
-    expect(store.seeds).toEqual(["Tame Impala"]);
+    expect(store.seeds).toEqual([ref(TAME)]);
   });
 
   it("adds the highlighted suggestion with the arrow keys and Enter", async () => {
     const { wrapper, input, store } = await mountInput();
     await typeAndWaitForOptions(wrapper, "tame");
     await input.trigger("keydown", { key: "ArrowDown" });
-    expect(wrapper.findAll('[role="option"]')[0]!.attributes("aria-selected")).toBe("true");
+    await input.trigger("keydown", { key: "ArrowDown" });
+    expect(wrapper.findAll('[role="option"]')[1]!.attributes("aria-selected")).toBe("true");
     await input.trigger("keydown", { key: "Enter" });
-    expect(store.seeds).toEqual(["Tame Impala"]);
+    expect(store.seeds).toEqual([ref(JENNIE)]);
   });
 
   // Typical typing leaves 150–300ms between keys
@@ -118,22 +154,35 @@ describe("SeedInput", () => {
 
   it("says so when the artist is already a seed", async () => {
     const { wrapper, input, store } = await mountInput();
-    store.add("Kokoroko");
-    await input.setValue("kokoroko");
+    store.add(ref(TAME));
+    await typeAndWaitForOptions(wrapper, "tame impala");
     await input.trigger("keydown", { key: "Enter" });
     expect(wrapper.text()).toContain("Already added");
-    expect(store.seeds).toEqual(["Kokoroko"]);
+    expect(store.seeds).toEqual([ref(TAME)]);
   });
 
-  it("says so when there are too many searches", async () => {
+  // Real bug: with the dev database missing its tables, every search answered 500 and the input
+  // told the visitor to check their spelling
+  it("says the search failed, not that the spelling is wrong, when the server errors", async () => {
+    const { wrapper, input, store } = await mountInput();
+    await input.setValue("broken search");
+    await vi.waitFor(() => expect(wrapper.text()).toContain("Artist search isn't working right now. Try again in a moment."), {
+      timeout: 2000,
+    });
+    expect(wrapper.text()).not.toContain("No artist found");
+    await input.trigger("keydown", { key: "Enter" });
+    expect(store.seeds).toEqual([]);
+  });
+
+  it("says so when there are too many searches, and adds nothing", async () => {
     const { wrapper, input, store } = await mountInput();
     await input.setValue("busy signal");
     await vi.waitFor(() => expect(wrapper.text()).toContain("Too many searches"), { timeout: 2000 });
     await input.trigger("keydown", { key: "Enter" });
-    expect(store.seeds).toEqual(["busy signal"]);
+    expect(store.seeds).toEqual([]);
   });
 
-  // Last.fm's search takes 1–3 s; without feedback the box looks broken
+  // MusicBrainz's search takes a second or more; without feedback the box looks broken
   it("shows that it's searching from the first keystroke until results arrive", async () => {
     let release!: () => void;
     gate = new Promise((r) => (release = r));
@@ -152,18 +201,18 @@ describe("SeedInput", () => {
     expect([...known, ...searched]).toEqual([]);
   });
 
-  it("says when nothing matches, and that Enter still adds the name", async () => {
+  it("says when nothing matches, and Enter adds nothing", async () => {
     const { wrapper, input, store } = await mountInput();
     await input.setValue("zzqx band");
-    await vi.waitFor(() => expect(wrapper.get("#seed-input-hint").text()).toBe("No matches. Press Enter to add it anyway."), {
+    await vi.waitFor(() => expect(wrapper.get("#seed-input-hint").text()).toBe("No artist found. Check the spelling."), {
       timeout: 2000,
     });
     await input.trigger("keydown", { key: "Enter" });
-    expect(store.seeds).toEqual(["zzqx band"]);
+    expect(store.seeds).toEqual([]);
   });
 
-  // Our own names answer in milliseconds; Last.fm takes seconds
-  it("shows names we already know while Last.fm is still searching", async () => {
+  // Our own names answer in milliseconds; MusicBrainz takes seconds
+  it("shows names we already know while MusicBrainz is still searching", async () => {
     let release!: () => void;
     gate = new Promise((r) => (release = r));
     const { wrapper, input } = await mountInput();
@@ -173,7 +222,7 @@ describe("SeedInput", () => {
     expect(wrapper.get("#seed-input-hint").text()).toBe("Searching…");
 
     release();
-    // Last.fm's extra match is added below, without moving what's already there
+    // MusicBrainz's extra match is added below, without moving what's already there
     await vi.waitFor(() => expect(options()).toHaveLength(2), { timeout: 2000 });
     expect(options()[0]).toContain("Tame Impala");
     expect(options()[1]).toContain("Tame Impala, JENNIE");
@@ -185,7 +234,7 @@ describe("SeedInput", () => {
     await vi.waitFor(() => expect(wrapper.findAll('[role="option"]').map((o) => o.text())).toContain("Pond"), { timeout: 2000 });
   });
 
-  describe("while Last.fm is slow", () => {
+  describe("while MusicBrainz is slow", () => {
     let release: () => void;
     beforeEach(() => {
       gate = new Promise((r) => (release = r));
@@ -213,7 +262,7 @@ describe("SeedInput", () => {
       expect(options(wrapper)).toEqual([]);
     });
 
-    it("keeps the highlighted name when Last.fm's answer arrives", async () => {
+    it("keeps the highlighted name when MusicBrainz's answer arrives", async () => {
       const { wrapper, input, store } = await mountInput();
       await input.setValue("tame");
       await vi.waitFor(() => expect(options(wrapper)).toHaveLength(1), { timeout: 2000 });
@@ -222,7 +271,7 @@ describe("SeedInput", () => {
       await vi.waitFor(() => expect(options(wrapper)).toHaveLength(2), { timeout: 2000 });
       expect(wrapper.findAll('[role="option"]')[0]!.attributes("aria-selected")).toBe("true");
       await input.trigger("keydown", { key: "Enter" });
-      expect(store.seeds).toEqual(["Tame Impala"]);
+      expect(store.seeds).toEqual([ref(TAME)]);
     });
 
     // Narrowing the search keeps what still matches instead of collapsing the list
@@ -239,7 +288,7 @@ describe("SeedInput", () => {
     });
   });
 
-  // A failed instant search isn't remembered as "nothing": the Last.fm step asks again
+  // A failed instant search isn't remembered as "nothing": the MusicBrainz step asks again
   it("still finds names we know when the first instant search fails", async () => {
     knownFailures = { pon: 2 };
     const { wrapper } = await mountInput();

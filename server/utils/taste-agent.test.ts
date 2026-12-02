@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_DESCRIPTION_LENGTH } from "../../shared/types/describe";
-import { TASTE_TOOLS, checkSuggestion, describeRequest, describeStep, seenNames } from "./taste-agent";
+import { TASTE_TOOLS, checkSuggestion, describeRequest, describeStep, seenArtists } from "./taste-agent";
 
 describe("TASTE_TOOLS", () => {
   it("offers four read-only lookups and one way to finish", () => {
@@ -18,56 +18,80 @@ describe("describeStep", () => {
   // Shown on the page as each step runs, so they read as plain sentences
   it("labels each lookup with what it's about", () => {
     expect(describeStep("search_artists", { query: "lazy jazz" })).toBe('Searching for "lazy jazz"');
-    expect(describeStep("get_artist", { name: "Tame Impala" })).toBe("Looking up Tame Impala");
-    expect(describeStep("get_similar_artists", { name: "Tame Impala" })).toBe("Finding artists like Tame Impala");
+    expect(describeStep("get_artist", { mbid: id(1), name: "Tame Impala" })).toBe("Looking up Tame Impala");
+    expect(describeStep("get_similar_artists", { mbid: id(1), name: "Tame Impala" })).toBe("Finding artists like Tame Impala");
     expect(describeStep("get_top_artists_for_tag", { tag: "jazz" })).toBe('Finding top "jazz" artists');
     expect(describeStep("suggest_artists", {})).toBe("Choosing artists");
   });
+
+  it("still reads as a sentence when the model leaves out the name", () => {
+    expect(describeStep("get_artist", { mbid: id(1) })).toBe("Looking up an artist");
+  });
 });
 
-describe("seenNames", () => {
-  it("keeps every artist a lookup returned, by normalized name", () => {
-    const seen = seenNames();
-    seen.add(["Tame Impala", "Pond"]);
-    seen.add(["pond "]);
+// Readable fake MBIDs: id(1) = 00000000-0000-4000-8000-000000000001
+function id(n: number) {
+  return `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+}
 
-    expect(seen.find("TAME IMPALA")).toBe("Tame Impala");
-    expect(seen.find("Pond")).toBe("Pond");
-    expect(seen.find("MGMT")).toBeNull();
+describe("seenArtists", () => {
+  it("keeps every artist a lookup returned, by MBID", () => {
+    const seen = seenArtists();
+    seen.add([{ mbid: id(1), name: "Tame Impala" }, { mbid: id(2), name: "Pond" }]);
+    seen.add([{ mbid: id(2), name: "Pond" }]);
+
+    expect(seen.find(id(1))).toEqual({ mbid: id(1), name: "Tame Impala" });
+    expect(seen.find(id(1).toUpperCase())).toEqual({ mbid: id(1), name: "Tame Impala" });
+    expect(seen.find(id(3))).toBeNull();
+  });
+
+  // Two artists called Steve Lacy are two artists
+  it("keeps same-name artists apart", () => {
+    const seen = seenArtists();
+    seen.add([{ mbid: id(1), name: "Steve Lacy" }, { mbid: id(2), name: "Steve Lacy" }]);
+
+    expect(seen.find(id(2))).toEqual({ mbid: id(2), name: "Steve Lacy" });
   });
 });
 
 describe("checkSuggestion", () => {
-  const seen = seenNames();
-  seen.add(["Pond", "Khruangbin", "Temples", "GUM"]);
+  const seen = seenArtists();
+  seen.add(["Pond", "Khruangbin", "Temples", "GUM"].map((name, i) => ({ mbid: id(i + 1), name })));
 
-  it("accepts one to three looked-up artists, in their Last.fm spelling", () => {
+  it("accepts one to three looked-up artists, named as the lookups returned them", () => {
     expect(
-      checkSuggestion({ artists: [{ name: "pond", why: " Same psych sound, faster. " }, { name: "Khruangbin", why: "Steady groove." }] }, seen),
-    ).toEqual({ ok: true, artists: [{ name: "Pond", why: "Same psych sound, faster." }, { name: "Khruangbin", why: "Steady groove." }] });
+      checkSuggestion({ artists: [{ mbid: id(1), why: " Same psych sound, faster. " }, { mbid: id(2).toUpperCase(), why: "Steady groove." }] }, seen),
+    ).toEqual({
+      ok: true,
+      artists: [
+        { name: "Pond", mbid: id(1), why: "Same psych sound, faster." },
+        { name: "Khruangbin", mbid: id(2), why: "Steady groove." },
+      ],
+    });
   });
 
-  // The model is told so it can try again with names it actually looked up
-  it("refuses names no lookup returned, and says which", () => {
-    expect(checkSuggestion({ artists: [{ name: "Pond", why: "Psych." }, { name: "Made Up Band", why: "Great." }] }, seen)).toEqual({
+  // The model is told so it can try again with artists it actually looked up
+  it("refuses MBIDs no lookup returned, and says which", () => {
+    expect(checkSuggestion({ artists: [{ mbid: id(1), why: "Psych." }, { mbid: id(9), why: "Great." }] }, seen)).toEqual({
       ok: false,
-      error: "Only suggest artists your lookups returned. Not found: Made Up Band",
+      error: `Only suggest artists your lookups returned, by the mbid they returned. Not found: ${id(9)}`,
     });
   });
 
   it("refuses an empty list, more than three, and repeats", () => {
     expect(checkSuggestion({ artists: [] }, seen).ok).toBe(false);
-    expect(checkSuggestion({ artists: ["Pond", "Khruangbin", "Temples", "GUM"].map((name) => ({ name, why: "x" })) }, seen).ok).toBe(false);
-    expect(checkSuggestion({ artists: [{ name: "Pond", why: "x" }, { name: "pond", why: "y" }] }, seen).ok).toBe(false);
+    expect(checkSuggestion({ artists: [1, 2, 3, 4].map((n) => ({ mbid: id(n), why: "x" })) }, seen).ok).toBe(false);
+    expect(checkSuggestion({ artists: [{ mbid: id(1), why: "x" }, { mbid: id(1).toUpperCase(), why: "y" }] }, seen).ok).toBe(false);
   });
 
   it("refuses a missing or too long why", () => {
-    expect(checkSuggestion({ artists: [{ name: "Pond", why: "" }] }, seen).ok).toBe(false);
-    expect(checkSuggestion({ artists: [{ name: "Pond", why: "x".repeat(81) }] }, seen).ok).toBe(false);
+    expect(checkSuggestion({ artists: [{ mbid: id(1), why: "" }] }, seen).ok).toBe(false);
+    expect(checkSuggestion({ artists: [{ mbid: id(1), why: "x".repeat(81) }] }, seen).ok).toBe(false);
   });
 
   it("refuses input that isn't the expected shape", () => {
     expect(checkSuggestion({ artists: "Pond" }, seen).ok).toBe(false);
+    expect(checkSuggestion({ artists: [{ name: "Pond", why: "x" }] }, seen).ok).toBe(false);
     expect(checkSuggestion(null, seen).ok).toBe(false);
   });
 });

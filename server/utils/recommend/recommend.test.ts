@@ -1,18 +1,17 @@
 import { describe, expect, it } from "vitest";
-import similar from "../../lastfm/fixtures/similar-radiohead.json";
-import { similarArtistsResponse } from "../../lastfm/schemas";
+import similar from "../../listenbrainz/fixtures/similar-radiohead.json";
+import { similarArtistsResponse } from "../../listenbrainz/schemas";
 import { normalizeArtistName } from "../../../shared/utils/normalize-artist-name";
 import { ALGO_VERSION, recommend } from "./recommend";
 import type { SeedSimilarity } from "./types";
 
-// Recorded data: Radiohead's top 10 similar artists
+// Recorded data: Radiohead's top 10 similar artists on ListenBrainz, scores scaled so the best is 1
+const recorded = similarArtistsResponse.parse(similar.body).slice(0, 10);
 const radiohead: SeedSimilarity = {
   seed: "Radiohead",
   seedMbid: "a74b1b7f-71a5-4011-9441-d0b5e4122711",
   weight: 1,
-  similar: similarArtistsResponse
-    .parse(similar.body)
-    .map((a) => ({ name: a.name, nameNorm: normalizeArtistName(a.name), mbid: a.mbid, match: a.match })),
+  similar: recorded.map((a) => ({ name: a.name, nameNorm: normalizeArtistName(a.name), mbid: a.mbid, match: a.score / recorded[0]!.score })),
 };
 
 function seed(name: string, list: [string, number][], seedMbid: string | null = null): SeedSimilarity {
@@ -26,7 +25,7 @@ function seed(name: string, list: [string, number][], seedMbid: string | null = 
 
 describe("recommend", () => {
   it("labels the result with the algorithm version", () => {
-    expect(ALGO_VERSION).toBe("v2");
+    expect(ALGO_VERSION).toBe("v3");
     expect(recommend({ seeds: [radiohead] }).algoVersion).toBe(ALGO_VERSION);
   });
 
@@ -62,7 +61,7 @@ describe("recommend", () => {
   it("leaves out the artists to exclude", () => {
     const { artists } = recommend({
       seeds: [radiohead],
-      exclude: [{ nameNorm: "thom yorke", mbid: null }],
+      exclude: [{ key: "thom yorke", mbid: null }],
       limit: 3,
     });
     expect(artists.map((a) => a.name)).not.toContain("Thom Yorke");
@@ -71,7 +70,7 @@ describe("recommend", () => {
 
   it("fills the list after removing excluded artists", () => {
     const list = seed("A", [["B", 0.9], ["C", 0.8], ["D", 0.7]]);
-    const { artists } = recommend({ seeds: [list], exclude: [{ nameNorm: "b", mbid: null }], limit: 2 });
+    const { artists } = recommend({ seeds: [list], exclude: [{ key: "b", mbid: null }], limit: 2 });
     expect(artists.map((a) => a.name)).toEqual(["C", "D"]);
   });
 

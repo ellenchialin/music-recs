@@ -31,14 +31,15 @@ export function previewPlayedTo(page: Page) {
   return page.evaluate(() => window.previewPlayedTo ?? 0);
 }
 
-// Typing before Vue has hydrated the page is lost, so retry until the artist shows up
+// Typing before Vue has hydrated the page is lost, so wait for it. Enter then waits for the
+// type-ahead search and takes its top suggestion: against the live site that is a real
+// MusicBrainz search, which can take a few seconds (and a retry after a 503)
 export async function addArtist(page: Page, name: string) {
+  await waitForHydration(page);
   const input = page.getByRole("combobox", { name: "Add an artist you love" });
-  await expect(async () => {
-    await input.fill(name);
-    await input.press("Enter");
-    await expect(page.getByRole("button", { name: `Remove ${name}` })).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  await input.fill(name);
+  await input.press("Enter");
+  await expect(page.getByRole("button", { name: `Remove ${name}` })).toBeVisible({ timeout: 15_000 });
 }
 
 // Server-rendered buttons show up before Vue attaches their handlers, and a click in between is

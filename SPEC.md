@@ -22,7 +22,7 @@ Decisions already made are in `docs/ai-log.md`. When the spec and a decision dis
 | Database | Postgres 17 + Drizzle ORM; Docker locally, Neon in production |
 | Validation | zod for API input, external API responses and LLM output |
 | LLM | Claude Haiku 5.5 with structured output, only for writing reasons |
-| External data | Last.fm API (search, similar artists, tags, top tracks) and iTunes Search API (previews, covers); neither needs user sign-in |
+| External data | MusicBrainz (artist search with disambiguation, MBIDs, tags, genre list, Apple Music links), ListenBrainz (similar artists, listener counts) and iTunes Search API (songs, previews, covers); none needs a key or user sign-in. Last.fm until December 2026, when its API went behind a paid plan |
 | Tests | Vitest + `@nuxt/test-utils`; Playwright for the main flows |
 | Deployment | Vercel + Neon |
 | CI | GitHub Actions: typecheck, lint, tests, E2E; a smoke test against the live site after each deploy and weekly |
@@ -30,7 +30,7 @@ Decisions already made are in `docs/ai-log.md`. When the spec and a decision dis
 ## User flow
 
 1. Open the home page (`/`), enter 1–3 artists you like (with autocomplete) and press Recommend. Or switch to "By vibe", describe what you're in the mood for and press Find artists: `/describe` shows each lookup the AI makes, then suggests 1–3 artists, which you can change before pressing Recommend.
-2. The recommendations page (`/recommendations?seed=…`, one screen, no scrolling) shows 10 records: cover, title, a 30-second preview and a one-line reason.
+2. The recommendations page (`/recommendations?seed=…&mbid=…`, one screen, no scrolling) shows 10 records: cover, title, a 30-second preview and a one-line reason.
 3. "Explore from here" on a record digs one level deeper (the URL gains `&explore=…`), up to 3 levels. The breadcrumb `Home › seeds › Pond` goes back to any level, the browser's Back button works too, and Home returns with the seeds for editing.
 4. A popularity setting (Obscure / Balanced / Mainstream, `&popularity=…`) re-ranks the recommendations; Explore and the Taste Check keep the setting.
 5. The Taste Check (`/taste-check`, linked from the recommendations page as "Fit your taste? →"): a blind test. Listen to 3 songs, rate each 1–5, then see which ones were picked for you.
@@ -42,18 +42,18 @@ Decisions already made are in `docs/ai-log.md`. When the spec and a decision dis
 
 ### 1. Seed artists [Required]
 
-- Autocomplete uses Last.fm `artist.search`, debounced on the client and cached on the server.
+- Autocomplete shows artists already in `mb_artists` at once, then MusicBrainz's search (debounced on the client, cached a day on the server), each with its disambiguation line. Enter takes the top suggestion, so every seed has an MBID.
 - Chosen artists live in Pinia, synced to localStorage.
 
 ### 2. Recommendations [Required]
 
 The algorithm lives in `server/utils/recommend/` as pure functions:
 
-1. Get Last.fm's similar artists (with a `match` score) for each seed.
+1. Get ListenBrainz's similar artists for each seed (MBIDs; scores scaled so each list's best is 1).
 2. Merge candidates: similar to more seeds and more similar scores higher.
 3. Exclude the seeds themselves (and, when exploring, artists shown on earlier levels).
-4. Popularity (only off Balanced): look up Last.fm listener counts for the 30 most similar candidates and re-rank them by similarity rank plus popularity rank, weighted double; Balanced is the plain ranking and makes no extra calls.
-5. Take one track per artist and get its preview and cover from iTunes (trying the Taiwan, US and Japan stores in order). Without a preview, show "No preview" and no play button.
+4. Popularity (only off Balanced): look up ListenBrainz listener counts for the 30 most similar candidates and re-rank them by similarity rank plus popularity rank, weighted double; Balanced is the plain ranking and makes no extra calls.
+5. Find each artist on iTunes (MusicBrainz's Apple Music link, else an iTunes artist search checked against its MusicBrainz genres) and take its most popular song with a preview and cover (trying the Taiwan, US and Japan stores in order). Without a preview, show "No preview" and no play button.
 
 Every result is tagged with an `algo_version`.
 
@@ -95,7 +95,7 @@ Every result is tagged with an `algo_version`.
 
 - External data is cached in Postgres for 30 days.
 - Rate limits are stored in Postgres (Vercel is serverless, so in-memory counts are unreliable): per client per minute (10 for recommendations, 60 for autocomplete), storing only a salted hash of the IP. IPv6 clients count per /64, and `x-forwarded-for` is trusted only on Vercel. Over the limit returns 429 with `Retry-After`.
-- Site-wide budgets per minute for external APIs (iTunes 20, Last.fm 200), and a 5-minute circuit breaker when iTunes answers 403/429. Over budget, a card's preview becomes a retryable error and a Last.fm failure becomes a 502.
+- Site-wide budgets per minute for external APIs (iTunes 20, MusicBrainz 60, ListenBrainz 60), each visitor at most 15 MusicBrainz requests a minute, and a 5-minute circuit breaker when iTunes answers 403/429. Over budget, a card's preview becomes a retryable error, search and recommendations answer 429, and an upstream failure becomes a 502.
 - LLM: caching, a daily site-wide limit, and a monthly spend limit in the Anthropic console.
 - External API responses keep only the fields we need and are validated with zod; preview and cover URLs must be https.
 
@@ -110,10 +110,10 @@ Every result is tagged with an `algo_version`.
 
 | Table | Contents | Status |
 |---|---|---|
-| `artists` | Last.fm artists: name, MusicBrainz ID, listeners, tags, fetch time | Built |
-| `artist_similar` | Similarity between artists | Built |
-| `tracks` | Each artist's track, iTunes ID, preview URL, cover | Built |
-| `tag_charts` | Last.fm's top artists per genre, where the Taste Check's random picks come from | Built |
+| `mb_artists` | Artists by MBID: name, disambiguation, tags, ListenBrainz listeners, fetch times | Built |
+| `mb_artist_similar` | Each artist's ListenBrainz similar list, scores scaled 0–1 | Built |
+| `mb_artist_songs` | Each artist's iTunes artist ID, song, preview URL, cover | Built |
+| `mb_tag_charts` | A genre's most-listened artists, where the Taste Check's random picks come from | Built |
 | `visitors` | Anonymous ID, creation time | Built |
 | `rate_limits` | Per-client rate-limit counts, external API budgets and the iTunes breaker | Built |
 | `reason_cache` | Cached recommendation reasons (seed set + artist + prompt version) | Built |
@@ -124,10 +124,10 @@ Every result is tagged with an `algo_version`.
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/artists/search?q=` | Autocomplete |
-| GET | `/api/recommendations?seed=&exclude=&popularity=` | Seeds (plus artists to exclude when exploring, and the popularity setting) → recommendations, with previews only if already cached (others `pending`) |
-| GET | `/api/previews?artist=&artist=` | The tracks and previews of a page's cards left `pending`, in one request, as Server-Sent Events: `preview` per artist as its lookup finishes (nearest record first, three at a time), then `done`. One artist for a retry |
+| GET | `/api/recommendations?seed=&exclude=&popularity=` (MBIDs) | Seeds (plus artists to exclude when exploring, and the popularity setting) → recommendations, with previews only if already cached (others `pending`) |
+| GET | `/api/previews?artist=&artist=` (MBIDs) | The tracks and previews of a page's cards left `pending`, in one request, as Server-Sent Events: `preview` per artist as its lookup finishes (nearest record first, three at a time), then `done`. One artist for a retry |
 | GET | `/api/reasons?seed=&exclude=&popularity=&first=` | LLM-written reasons for the same list (rebuilt on the server), as Server-Sent Events: `reason` per record (cached first, `null` where there's none), then `done` or `stopped` with why (`off`, `limit`, `failed`, `timeout`). `first` is the record on screen, written first |
-| POST | `/api/describe` | `{ description }` → Server-Sent Events from the taste agent: `step` as each Last.fm lookup starts and ends, then `suggestion` with 1–3 artists and why, and `done`; or `stopped` with why (`off`, `limit`, `failed`, `timeout`, `nothing`) |
+| POST | `/api/describe` | `{ description }` → Server-Sent Events from the taste agent: `step` as each MusicBrainz or ListenBrainz lookup starts and ends, then `suggestion` with 1–3 artists (name, MBID, why), and `done`; or `stopped` with why (`off`, `limit`, `failed`, `timeout`, `nothing`) |
 | POST | `/api/blind-tests` | Start a round |
 | POST | `/api/blind-tests/:id/ratings` | Submit ratings → reveal |
 | GET | `/api/stats` | Eval numbers |
@@ -168,9 +168,9 @@ The schedule is tight. If it slips, cut in this order: popularity slider → LLM
 
 | Risk | Fallback |
 |---|---|
-| Too little Last.fm similarity data for obscure artists | Find candidates by tag instead |
+| Too little ListenBrainz similarity data for obscure artists | Say "Not enough listening data yet"; later, find candidates by tag instead |
 | No preview in the iTunes Taiwan store (stores localize artist names) | Try the US and Japan stores in order; otherwise show "No preview" |
 | Too few blind-test players | State the sample size clearly; start with friends |
-| Last.fm terms of use | Non-commercial use, with attribution |
+| MusicBrainz allows about 1 request a second per IP | Batch lookups, cache 30 days, site-wide and per-visitor budgets |
 | iTunes rate limit (about 20 per minute) | Cache results for 30 days, including "checked, nothing found"; a site-wide budget and a circuit breaker |
 | iTunes may throttle datacenter IPs (Vercel) | Check right after deploying; previews degrade to a retryable error instead of failing the page |

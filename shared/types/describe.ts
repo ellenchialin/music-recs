@@ -3,7 +3,7 @@
 // A sentence or two is plenty to describe a sound, and it bounds what goes into the prompt
 export const MAX_DESCRIPTION_LENGTH = 200;
 
-export type SuggestedArtist = { name: string; why: string };
+export type SuggestedArtist = { name: string; mbid: string; why: string };
 
 export type AgentStep =
   | { id: string; label: string; status: "running" }

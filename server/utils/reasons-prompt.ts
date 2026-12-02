@@ -17,7 +17,7 @@ export type ReasonsInput = {
 
 export type ReasonEntry = { artist: string; reason: string | null };
 
-const SYSTEM = `You write one-line reasons for music recommendations. A listener picked some artists they like, and the site recommended other artists based on Last.fm's similar-artist data.
+const SYSTEM = `You write one-line reasons for music recommendations. A listener picked some artists they like, and the site recommended other artists that ListenBrainz listeners play alongside them.
 
 For each recommended artist, say why this listener might like it in ${TARGET_REASON_LENGTH} characters or fewer. Describe the music: its sound, genre, mood, texture or energy, and how it relates to what the listener likes. Be specific and plain, like a friend at a record shop.
 
@@ -43,7 +43,7 @@ export function usableReason(reason: string | null): string | null {
   return trimmed && trimmed.length <= MAX_REASON_LENGTH && !trimmed.includes("\n") ? trimmed : null;
 }
 
-// Seeds in any order or spelling share reasons
+// Seeds in any order share reasons (MBIDs since v3, so the case-folding only matters for old keys)
 export function seedKey(seeds: string[]): string {
   return JSON.stringify([...new Set(seeds.map(normalizeArtistName))].sort());
 }

@@ -1,4 +1,4 @@
-// How long Last.fm and iTunes data stays cached in Postgres
+// How long MusicBrainz, ListenBrainz and iTunes data stays cached in Postgres
 export const CACHE_MAX_AGE_DAYS = 30;
 const MAX_AGE_MS = CACHE_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
 

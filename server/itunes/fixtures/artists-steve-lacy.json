@@ -1,0 +1,100 @@
+{
+  "status": 200,
+  "body": {
+    "resultCount": 10,
+    "results": [
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Steve Lacy",
+        "artistLinkUrl": "https://music.apple.com/us/artist/steve-lacy/1210275020?uo=4",
+        "artistId": 1210275020,
+        "primaryGenreName": "R&B/Soul",
+        "primaryGenreId": 15
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Steve Lacy 6",
+        "artistLinkUrl": "https://music.apple.com/us/artist/steve-lacy-6/991044516?uo=4",
+        "artistId": 991044516,
+        "primaryGenreName": "Bop",
+        "primaryGenreId": 1053
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Steve Lacy Five",
+        "artistLinkUrl": "https://music.apple.com/us/artist/steve-lacy-five/982231894?uo=4",
+        "artistId": 982231894,
+        "primaryGenreName": "Jazz",
+        "primaryGenreId": 11
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Steve Lacy Four",
+        "artistLinkUrl": "https://music.apple.com/us/artist/steve-lacy-four/982468589?uo=4",
+        "artistId": 982468589,
+        "primaryGenreName": "Jazz",
+        "primaryGenreId": 11
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Steve Lacy Quartet",
+        "artistLinkUrl": "https://music.apple.com/us/artist/steve-lacy-quartet/318151850?uo=4",
+        "artistId": 318151850,
+        "primaryGenreName": "Jazz",
+        "primaryGenreId": 11
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Steve Lacy Three",
+        "artistLinkUrl": "https://music.apple.com/us/artist/steve-lacy-three/990477706?uo=4",
+        "artistId": 990477706,
+        "primaryGenreName": "Jazz",
+        "primaryGenreId": 11
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Steve Lacy Nine",
+        "artistLinkUrl": "https://music.apple.com/us/artist/steve-lacy-nine/1025014053?uo=4",
+        "artistId": 1025014053,
+        "primaryGenreName": "Jazz",
+        "primaryGenreId": 11
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Steve Lacy Trio",
+        "artistLinkUrl": "https://music.apple.com/us/artist/steve-lacy-trio/17667148?uo=4",
+        "artistId": 17667148,
+        "amgArtistId": 6928,
+        "primaryGenreName": "Jazz",
+        "primaryGenreId": 11
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Steve Lacy",
+        "artistLinkUrl": "https://music.apple.com/us/artist/steve-lacy/1778506452?uo=4",
+        "artistId": 1778506452,
+        "primaryGenreName": "Jazz",
+        "primaryGenreId": 11
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Steve Lacy",
+        "artistLinkUrl": "https://music.apple.com/us/artist/steve-lacy/53698?uo=4",
+        "artistId": 53698,
+        "amgArtistId": 6928,
+        "primaryGenreName": "Jazz",
+        "primaryGenreId": 11
+      }
+    ]
+  }
+}

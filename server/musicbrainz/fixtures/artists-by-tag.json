@@ -1,0 +1,984 @@
+{
+  "status": 200,
+  "body": {
+    "created": "2026-12-02T07:46:29.010Z",
+    "count": 49,
+    "offset": 0,
+    "artists": [
+      {
+        "id": "b625448e-bf4a-41c3-a421-72ad46cdb831",
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "score": 100,
+        "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+        "name": "John Coltrane",
+        "sort-name": "Coltrane, John",
+        "gender": "male",
+        "country": "US",
+        "area": {
+          "id": "489ce91b-6658-3307-9877-795b68554c98",
+          "type": "Country",
+          "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+          "name": "United States",
+          "sort-name": "United States",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "begin-area": {
+          "id": "aadf903b-960e-49b5-9e80-083a65f552ce",
+          "type": "City",
+          "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+          "name": "Hamlet",
+          "sort-name": "Hamlet",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "end-area": {
+          "id": "c9c39cb4-c978-4a00-97ed-9f8831dab11d",
+          "type": "Municipality",
+          "type-id": "17246454-5ac4-36a1-b81a-4753eb2dab20",
+          "name": "Huntington",
+          "sort-name": "Huntington",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "ipis": [
+          "00006572202"
+        ],
+        "isnis": [
+          "000000012280792X"
+        ],
+        "life-span": {
+          "begin": "1926-09-23",
+          "end": "1967-07-17",
+          "ended": true
+        },
+        "aliases": [
+          {
+            "sort-name": "J. Coltrane",
+            "type-id": "1937e404-b981-3cb7-8151-4c86ebfc8d8e",
+            "name": "J. Coltrane",
+            "locale": null,
+            "type": "Search hint",
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "Blue Train",
+            "name": "Blue Train",
+            "locale": null,
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "J.Coltrane",
+            "name": "J.Coltrane",
+            "locale": null,
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "Coltrane, John William",
+            "type-id": "d4dcd0c0-b341-3612-a332-c0ce797b25cf",
+            "name": "John William Coltrane",
+            "locale": null,
+            "type": "Legal name",
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "John Coltraine",
+            "type-id": "1937e404-b981-3cb7-8151-4c86ebfc8d8e",
+            "name": "John Coltraine",
+            "locale": null,
+            "type": "Search hint",
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "Coltrane",
+            "name": "Coltrane",
+            "locale": "en",
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "ジョン・コルトレーン",
+            "type-id": "894afba6-2816-3c24-8072-eadb66bd04bc",
+            "name": "ジョン・コルトレーン",
+            "locale": "ja",
+            "type": "Artist name",
+            "primary": true,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "Trane",
+            "type-id": "894afba6-2816-3c24-8072-eadb66bd04bc",
+            "name": "Trane",
+            "locale": null,
+            "type": "Artist name",
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          }
+        ],
+        "tags": [
+          {
+            "count": 19,
+            "name": "jazz"
+          },
+          {
+            "count": 2,
+            "name": "american"
+          },
+          {
+            "count": 0,
+            "name": "usa"
+          },
+          {
+            "count": 0,
+            "name": "américain"
+          },
+          {
+            "count": 2,
+            "name": "saxophonist"
+          },
+          {
+            "count": 4,
+            "name": "post-bop"
+          },
+          {
+            "count": 11,
+            "name": "hard bop"
+          },
+          {
+            "count": 9,
+            "name": "modal jazz"
+          },
+          {
+            "count": 1,
+            "name": "avant-garde"
+          },
+          {
+            "count": 1,
+            "name": "bebop"
+          },
+          {
+            "count": 9,
+            "name": "avant-garde jazz"
+          },
+          {
+            "count": 11,
+            "name": "free jazz"
+          },
+          {
+            "count": 0,
+            "name": "post bop"
+          },
+          {
+            "count": 0,
+            "name": "jazz and blues"
+          },
+          {
+            "count": 0,
+            "name": "united states"
+          },
+          {
+            "count": 1,
+            "name": "instrumental jazz"
+          },
+          {
+            "count": 0,
+            "name": "my favolite"
+          },
+          {
+            "count": 3,
+            "name": "spiritual jazz"
+          },
+          {
+            "count": 0,
+            "name": "2008 universal fire victim"
+          }
+        ]
+      },
+      {
+        "id": "adf3879a-e091-4f73-8792-861a7a3e3abe",
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "score": 90,
+        "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+        "name": "Don Cherry",
+        "sort-name": "Cherry, Don",
+        "gender": "male",
+        "country": "US",
+        "area": {
+          "id": "489ce91b-6658-3307-9877-795b68554c98",
+          "type": "Country",
+          "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+          "name": "United States",
+          "sort-name": "United States",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "begin-area": {
+          "id": "ca61e235-0f31-4c0e-8963-8232222ef6a8",
+          "type": "City",
+          "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+          "name": "Oklahoma City",
+          "sort-name": "Oklahoma City",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "end-area": {
+          "id": "6b9c93ea-bbd3-472e-953e-53916780182f",
+          "type": "City",
+          "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+          "name": "Málaga",
+          "sort-name": "Málaga",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "disambiguation": "jazz trumpeter",
+        "isnis": [
+          "0000000110677283"
+        ],
+        "life-span": {
+          "begin": "1936-11-18",
+          "end": "1995-10-19",
+          "ended": true
+        },
+        "aliases": [
+          {
+            "sort-name": "Cherry, Don",
+            "name": "Cherry, Don",
+            "locale": null,
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "ドン・チェリー",
+            "type-id": "894afba6-2816-3c24-8072-eadb66bd04bc",
+            "name": "ドン・チェリー",
+            "locale": "ja",
+            "type": "Artist name",
+            "primary": true,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "Cherry, Donald Eugene",
+            "type-id": "d4dcd0c0-b341-3612-a332-c0ce797b25cf",
+            "name": "Donald Eugene Cherry",
+            "locale": null,
+            "type": "Legal name",
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          }
+        ],
+        "tags": [
+          {
+            "count": 2,
+            "name": "jazz"
+          },
+          {
+            "count": 1,
+            "name": "avant-garde jazz"
+          },
+          {
+            "count": 1,
+            "name": "free jazz"
+          },
+          {
+            "count": 1,
+            "name": "spiritual jazz"
+          },
+          {
+            "count": 1,
+            "name": "2008 universal fire victim"
+          }
+        ]
+      },
+      {
+        "id": "5a97aef5-ca14-4711-ac55-5df1c3a28cea",
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "score": 87,
+        "gender-id": "93452b5a-a947-30c8-934f-6a4056b151c2",
+        "name": "Jasmine Myra",
+        "sort-name": "Myra, Jasmine",
+        "gender": "female",
+        "area": {
+          "id": "116e3eb1-2b14-42c9-91a1-7a2510dcc4b3",
+          "type": "City",
+          "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+          "name": "Leeds",
+          "sort-name": "Leeds",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "begin-area": {
+          "id": "116e3eb1-2b14-42c9-91a1-7a2510dcc4b3",
+          "type": "City",
+          "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+          "name": "Leeds",
+          "sort-name": "Leeds",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "isnis": [
+          "0000000506959674"
+        ],
+        "life-span": {
+          "begin": "1997-08-13",
+          "ended": null
+        },
+        "aliases": [
+          {
+            "sort-name": "Jasmine Whalley",
+            "type-id": "d4dcd0c0-b341-3612-a332-c0ce797b25cf",
+            "name": "Jasmine Whalley",
+            "locale": null,
+            "type": "Legal name",
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          }
+        ],
+        "tags": [
+          {
+            "count": 1,
+            "name": "spiritual jazz"
+          }
+        ]
+      },
+      {
+        "id": "bcab8301-c7e5-4689-a4ad-9ee947b4ce37",
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "score": 86,
+        "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+        "name": "Joe Henderson",
+        "sort-name": "Henderson, Joe",
+        "gender": "male",
+        "country": "US",
+        "area": {
+          "id": "489ce91b-6658-3307-9877-795b68554c98",
+          "type": "Country",
+          "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+          "name": "United States",
+          "sort-name": "United States",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "begin-area": {
+          "id": "6f2eeada-54c1-4ee1-a161-67b9354c3c6b",
+          "type": "City",
+          "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+          "name": "Lima",
+          "sort-name": "Lima",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "end-area": {
+          "id": "83f22bb6-4631-443c-bace-9fae8540362a",
+          "type": "City",
+          "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+          "name": "San Francisco",
+          "sort-name": "San Francisco",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "disambiguation": "US jazz tenor saxophonist",
+        "ipis": [
+          "00013814118",
+          "00013814412"
+        ],
+        "isnis": [
+          "0000000081835181"
+        ],
+        "life-span": {
+          "begin": "1937-04-24",
+          "end": "2001-06-30",
+          "ended": true
+        },
+        "aliases": [
+          {
+            "sort-name": "Henderson, Joe, Big Band",
+            "name": "Joe Henderson Big Band",
+            "locale": null,
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "Henderson",
+            "name": "Henderson",
+            "locale": "en",
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "Joe Hendererson",
+            "name": "Joe Hendererson",
+            "locale": null,
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          }
+        ],
+        "tags": [
+          {
+            "count": 5,
+            "name": "jazz"
+          },
+          {
+            "count": 1,
+            "name": "jazz fusion"
+          },
+          {
+            "count": 2,
+            "name": "post-bop"
+          },
+          {
+            "count": 3,
+            "name": "hard bop"
+          },
+          {
+            "count": 1,
+            "name": "avant-garde jazz"
+          },
+          {
+            "count": -1,
+            "name": "death by heart failure"
+          },
+          {
+            "count": -1,
+            "name": "death by emphysema"
+          },
+          {
+            "count": 1,
+            "name": "spiritual jazz"
+          }
+        ]
+      },
+      {
+        "id": "7e198258-7093-46ac-a71e-91075fd0f5af",
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "score": 84,
+        "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+        "name": "Randy Weston",
+        "sort-name": "Weston, Randy",
+        "gender": "male",
+        "country": "US",
+        "area": {
+          "id": "489ce91b-6658-3307-9877-795b68554c98",
+          "type": "Country",
+          "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+          "name": "United States",
+          "sort-name": "United States",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "begin-area": {
+          "id": "a71b0d32-7752-49e9-8594-2247ad6ac12c",
+          "type": "District",
+          "type-id": "84039871-5e47-38ca-a66a-45e512c8290f",
+          "name": "Brooklyn",
+          "sort-name": "Brooklyn",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "end-area": {
+          "id": "a71b0d32-7752-49e9-8594-2247ad6ac12c",
+          "type": "District",
+          "type-id": "84039871-5e47-38ca-a66a-45e512c8290f",
+          "name": "Brooklyn",
+          "sort-name": "Brooklyn",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "ipis": [
+          "00032789663",
+          "00063703588"
+        ],
+        "isnis": [
+          "0000000081037964"
+        ],
+        "life-span": {
+          "begin": "1926-04-06",
+          "end": "2018-09-01",
+          "ended": true
+        },
+        "aliases": [
+          {
+            "sort-name": "Weston, Randolph Edward",
+            "name": "Randolph Edward Weston",
+            "locale": null,
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          }
+        ],
+        "tags": [
+          {
+            "count": 3,
+            "name": "jazz"
+          },
+          {
+            "count": 1,
+            "name": "hard bop"
+          },
+          {
+            "count": 1,
+            "name": "highlife"
+          },
+          {
+            "count": 2,
+            "name": "afro-jazz"
+          },
+          {
+            "count": 1,
+            "name": "spiritual jazz"
+          },
+          {
+            "count": 2,
+            "name": "gnawa"
+          },
+          {
+            "count": 1,
+            "name": "progressive big band"
+          }
+        ]
+      },
+      {
+        "id": "a4f5d78b-b7e5-4f15-852f-5571d5bc90dd",
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "score": 83,
+        "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+        "name": "Billy Harper",
+        "sort-name": "Harper, Billy",
+        "gender": "male",
+        "country": "US",
+        "area": {
+          "id": "489ce91b-6658-3307-9877-795b68554c98",
+          "type": "Country",
+          "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+          "name": "United States",
+          "sort-name": "United States",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "begin-area": {
+          "id": "c920948b-83e3-40b7-8fe9-9ab5abaac55b",
+          "type": "City",
+          "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+          "name": "Houston",
+          "sort-name": "Houston",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "isnis": [
+          "0000000071414391"
+        ],
+        "life-span": {
+          "begin": "1943-01-17",
+          "ended": null
+        },
+        "aliases": [
+          {
+            "sort-name": "Harper, B.",
+            "name": "B. Harper",
+            "locale": "lv",
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          }
+        ],
+        "tags": [
+          {
+            "count": 3,
+            "name": "jazz"
+          },
+          {
+            "count": 2,
+            "name": "post-bop"
+          },
+          {
+            "count": 2,
+            "name": "spiritual jazz"
+          }
+        ]
+      },
+      {
+        "id": "66883d1c-3502-4fa5-86fb-e0f7a8723d42",
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "score": 83,
+        "gender-id": "93452b5a-a947-30c8-934f-6a4056b151c2",
+        "name": "Jimetta Rose",
+        "sort-name": "Rose, Jimetta",
+        "gender": "female",
+        "area": {
+          "id": "1f40c6e1-47ba-4e35-996f-fe6ee5840e62",
+          "type": "City",
+          "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+          "name": "Los Angeles",
+          "sort-name": "Los Angeles",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "begin-area": {
+          "id": "1f40c6e1-47ba-4e35-996f-fe6ee5840e62",
+          "type": "City",
+          "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+          "name": "Los Angeles",
+          "sort-name": "Los Angeles",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "life-span": {
+          "begin": "1983-04-26",
+          "ended": null
+        },
+        "tags": [
+          {
+            "count": 1,
+            "name": "soul"
+          },
+          {
+            "count": 1,
+            "name": "gospel"
+          },
+          {
+            "count": 1,
+            "name": "spiritual jazz"
+          }
+        ]
+      },
+      {
+        "id": "b3a0912a-a62a-4388-9368-7cb21ed5caf9",
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "score": 83,
+        "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+        "name": "Pharoah Sanders",
+        "sort-name": "Sanders, Pharoah",
+        "gender": "male",
+        "country": "US",
+        "area": {
+          "id": "489ce91b-6658-3307-9877-795b68554c98",
+          "type": "Country",
+          "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+          "name": "United States",
+          "sort-name": "United States",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "begin-area": {
+          "id": "9150ffc9-be86-42ff-96b6-a4fee1ce2b52",
+          "type": "City",
+          "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+          "name": "Little Rock",
+          "sort-name": "Little Rock",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "end-area": {
+          "id": "1f40c6e1-47ba-4e35-996f-fe6ee5840e62",
+          "type": "City",
+          "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+          "name": "Los Angeles",
+          "sort-name": "Los Angeles",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "disambiguation": "US jazz saxophonist",
+        "ipis": [
+          "00035146501",
+          "00035146798"
+        ],
+        "isnis": [
+          "0000000114763250"
+        ],
+        "life-span": {
+          "begin": "1940-10-13",
+          "end": "2022-09-24",
+          "ended": true
+        },
+        "aliases": [
+          {
+            "sort-name": "Sanders, Farrell Lee",
+            "type-id": "d4dcd0c0-b341-3612-a332-c0ce797b25cf",
+            "name": "Farrell Lee Sanders",
+            "locale": null,
+            "type": "Legal name",
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "ファラオ・サンダース",
+            "type-id": "894afba6-2816-3c24-8072-eadb66bd04bc",
+            "name": "ファラオ・サンダース",
+            "locale": "ja",
+            "type": "Artist name",
+            "primary": true,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "Pharaoh Sanders",
+            "name": "Pharaoh Sanders",
+            "locale": null,
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          }
+        ],
+        "tags": [
+          {
+            "count": 7,
+            "name": "jazz"
+          },
+          {
+            "count": 1,
+            "name": "blues"
+          },
+          {
+            "count": 1,
+            "name": "post-bop"
+          },
+          {
+            "count": 2,
+            "name": "hard bop"
+          },
+          {
+            "count": 1,
+            "name": "cool jazz"
+          },
+          {
+            "count": 5,
+            "name": "avant-garde jazz"
+          },
+          {
+            "count": 4,
+            "name": "free jazz"
+          },
+          {
+            "count": 1,
+            "name": "soul jazz"
+          },
+          {
+            "count": 3,
+            "name": "spiritual jazz"
+          },
+          {
+            "count": 1,
+            "name": "gnawa"
+          },
+          {
+            "count": 1,
+            "name": "2008 universal fire victim"
+          }
+        ]
+      },
+      {
+        "id": "0f3d56cf-9fdf-4620-8582-95730f7ea8e8",
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "score": 83,
+        "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+        "name": "Asher Simiso Gamedze",
+        "sort-name": "Gamedze, Asher Simiso",
+        "gender": "male",
+        "country": "ZA",
+        "area": {
+          "id": "50cc7852-862e-30ae-aa82-385fe7135b7f",
+          "type": "Country",
+          "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+          "name": "South Africa",
+          "sort-name": "South Africa",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "disambiguation": "jazz drummer",
+        "life-span": {
+          "ended": null
+        },
+        "aliases": [
+          {
+            "sort-name": "Gamedze, Asher",
+            "name": "Asher Gamedze",
+            "locale": null,
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          }
+        ],
+        "tags": [
+          {
+            "count": 1,
+            "name": "jazz"
+          },
+          {
+            "count": 1,
+            "name": "spiritual jazz"
+          }
+        ]
+      },
+      {
+        "id": "fea97104-f20a-41e3-b5a5-bb40bd0bed83",
+        "type": "Person",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "score": 82,
+        "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+        "name": "Hamid Drake",
+        "sort-name": "Drake, Hamid",
+        "gender": "male",
+        "country": "US",
+        "area": {
+          "id": "489ce91b-6658-3307-9877-795b68554c98",
+          "type": "Country",
+          "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+          "name": "United States",
+          "sort-name": "United States",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "begin-area": {
+          "id": "33932887-2543-49b2-abf4-27e21c993fbf",
+          "type": "City",
+          "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+          "name": "Monroe",
+          "sort-name": "Monroe",
+          "life-span": {
+            "ended": null
+          }
+        },
+        "disambiguation": "US jazz drummer and percussionist",
+        "isnis": [
+          "0000000079894318"
+        ],
+        "life-span": {
+          "begin": "1955-08-03",
+          "ended": null
+        },
+        "aliases": [
+          {
+            "sort-name": "哈米德·德雷克",
+            "name": "哈米德·德雷克",
+            "locale": "zh_Hans",
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "Drake, Hank",
+            "name": "Hank Drake",
+            "locale": null,
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "Drake, Hamid Hank",
+            "name": "Hamid Hank Drake",
+            "locale": null,
+            "type": null,
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          },
+          {
+            "sort-name": "Hammid Drake",
+            "type-id": "1937e404-b981-3cb7-8151-4c86ebfc8d8e",
+            "name": "Hammid Drake",
+            "locale": null,
+            "type": "Search hint",
+            "primary": null,
+            "begin-date": null,
+            "end-date": null
+          }
+        ],
+        "tags": [
+          {
+            "count": 3,
+            "name": "jazz"
+          },
+          {
+            "count": 1,
+            "name": "experimental rock"
+          },
+          {
+            "count": 2,
+            "name": "avant-garde jazz"
+          },
+          {
+            "count": 2,
+            "name": "free jazz"
+          },
+          {
+            "count": 1,
+            "name": "jazz-rock"
+          },
+          {
+            "count": 2,
+            "name": "free improvisation"
+          },
+          {
+            "count": 1,
+            "name": "spiritual jazz"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -599,3 +599,170 @@ The server-side search cache lives in each Vercel instance's memory, so it rarel
 | 3 | K1 (skeptic, follow-up): `streamPreviews` hand-rolled a 3-worker queue while `mapLimit` is used 3 times in the same file | Use `mapLimit`, keeping the abort checks | Adopted, folded into the fix above | Same file; all tests green, −3 lines |
 | 4 | P1 (performance): reasons start one preview lookup later (measured 418 / 823 / 1533 ms at 400 / 800 / 1500 ms lookups) | Start reasons on a ~300 ms timer instead | Rejected by the judge | 2026-11-19 #3 already accepted it: the preview on screen goes alone, which is what avoids the cold-instance burst |
 | 5 | What the trial taught about running reviewers | Give an exact `export PATH=…` (sourcing nvm is blocked); create named worktrees up front, since an agent's own worktree is removed when it finishes without changes; copy `graphify-out/graph.json` in (gitignored); separate ports; the judge reruns evidence that truncates shared test tables one at a time | Noted for a `/review-panel` skill | |
+
+## 2026-12-02 · Last.fm now requires Pro: replacing it
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | The deploy smoke run for e695413 failed: no records within 30 s on desktop and phone (Nubya Garcia). Why? | Not the earlier cold starts: `/api/recommendations` answered 502 "Music data is unavailable". Our key called directly gets HTTP 403, error 33 "Pro Required" on every read method; cached artists still work. Last.fm's API terms now require an active Pro account for anything but scrobbling (the late-November reversal covers scrobbling only), written approval before public pages, and at most 50,000 requests a month | Diagnosed | The 502 hid the cause: the routes map every `LastfmError` to a generic 502 and log nothing. Whatever replaces Last.fm logs the upstream error before mapping it |
+| 2 | Pay for Pro, or replace Last.fm? | Replace it | Replace (no paid services for a side project) | Paying wouldn't cover the approval for public pages or the request cap |
+| 3 | Which free sources | MusicBrainz (search with disambiguation, MBIDs, tags) + ListenBrainz (similar artists, popularity) + iTunes as now (tracks, previews, covers). Compared against 52 cached Last.fm lists: ListenBrainz and Deezer each covered 46; of their top 10, 4.6 (ListenBrainz) and 6.3 (Deezer) were in Last.fm's top 50 | Adopted | Deezer agreed most with Last.fm but its terms (2026-10-27) require approval, forbid local copies, and forbid using its content with AI/LLMs, which rules out reasons and By vibe; it also returns no tracks in Taiwan. Spotify closed related artists to new apps; TheAudioDB, YouTube and Radio Browser have no similarity data. Agreement with Last.fm only measures "like v2"; the blind test measures quality. Plan: `docs/plans/replace-lastfm.md` |
+| 4 | Until v3 ships | Either a small "new artists temporarily unavailable" state first, or leave it | Leave it | The site has no traffic yet; all effort to v3 |
+| 5 | Seed identity in URLs | Name plus MBID | Adopted | Names are ambiguous ("Jungle" finds Jungle Brothers first, "Steve Lacy" the jazz saxophonist), and popularity doesn't settle it |
+| 6 | Last.fm rows already in production | Delete at the switch | Let them expire within 30 days | v3 must treat rows without MusicBrainz data as stale |
+| 7 | Most-listened track needs a ListenBrainz token | iTunes' ordering with a feature/remix/live filter | Adopted | No account needed; a token can come later |
+
+## 2026-12-02 · Review of phase 1 (MusicBrainz and ListenBrainz clients)
+
+`/review-panel` on 53181e1 with security-abuse, performance and abstraction-skeptic. Nothing judged must fix; the follow-ups were fixed straight away.
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Seed MBIDs will come from visitors' URLs (decision 5 above), but the ListenBrainz client sent any string upstream: malformed values, the same seed 50 times, 2,000 seeds in one URL | One helper, `mbidBatches` (`shared/utils/mbid-batches.ts`): only well-formed MBIDs, each once, in batches. `getSimilar` sends 25 seeds per call, `getPopularity` 100 per POST, one call after another | Adopted (I asked Claude to fix the follow-ups) | The reviewer's red tests (`server/listenbrainz/client.abuse.test.ts`) fail without the fix and pass with it. Batches rather than a hard cap, so a caller never loses data silently; the app sends at most 3 seeds, so in practice it's one call |
+| 2 | MusicBrainz `getArtists` asked for `limit` = number of MBIDs, but a search page holds at most 100, so 500 MBIDs would return only 100 | Same helper, batches of 100, results merged | Adopted | `server/musicbrainz/client.abuse.test.ts` |
+| 3 | `searchByTag("   ")` sent `tag:""` upstream | Return `[]` for a blank tag | Adopted | Spends the site's one-request-a-second budget for nothing |
+| 4 | `searchArtists` with a 50,000-character string | No change | Rejected by the judge | `/api/artists/search` already caps the query at 100 characters |
+| 5 | Left for later phases (unproven now) | Isolate MusicBrainz free text (names, disambiguation, tags) from prompt injection and cap its length when it reaches the reasons prompt and By vibe (phases 4 and 6); fetch timeouts; log the upstream error text when phase 2 adds logging | Noted | Nothing calls these clients yet |
+
+## 2026-12-02 · Replacing Last.fm, phase 2: budgets and error logging
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Site-wide caps for the new sources | 60 a minute each, separate counters; over budget they throw the client's own error with status 429, like Last.fm's. First built as method wrappers; changed after review to budgeted `fetch` functions (see the review below) | Adopted (plan, Design) | Both APIs allow about one call a second. Per minute rather than per second: a per-second window would fail the second of two visitors arriving together instead of letting MusicBrainz's 503 and the retry absorb the burst |
+| 2 | MusicBrainz answers 503 when it's over its per-IP limit, often from shared IPs | Retry once after 1 s; the retry takes from the budget too; other errors aren't retried | Adopted | Recording fixtures showed a 503 followed by success a second or two later. Alternative: a breaker like iTunes' (5 minutes away; too long when 503s are this common). ListenBrainz gets no retry until it shows the same problem |
+| 3 | Why the "Pro Required" cause stayed hidden | `logIfUpstreamFailure` (`server/utils/upstream-error.ts`): the three routes that answer 502 log the upstream's error name, status and message first. Applied to Last.fm now, so it covers the routes until v3 | Adopted | The visitor still only sees "Music data is unavailable". A pure helper rather than one that builds the 502: `h3` isn't a direct dependency, and the routes already own their responses |
+| 4 | MusicBrainz errors carried only the status | Keep MusicBrainz's own `error` text in the message, like the ListenBrainz and Last.fm clients | Adopted | The log line in row 3 is only as useful as the message |
+
+## 2026-12-02 · Review of phase 2 (budgets and error logging)
+
+`/review-panel` on the uncommitted phase 2 changes with security-abuse, performance and abstraction-skeptic. The skill learned to review uncommitted changes (`prepare.sh --uncommitted` applies them to each reviewer's worktree) after I pointed out that asking for a commit first made no sense.
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | S1 (security-abuse, judged must fix): the budgets charged one token per method call, but `getArtists` and `getPopularity` send a request per 100 MBIDs and `getSimilar` per 25 seeds, so "60 a minute" counted calls, not requests. A 503 retry replayed the whole method, resending batches that had already succeeded | Move the budget and the retry from around each method to around each request: `budgetedMusicbrainzFetch` / `budgetedListenbrainzFetch` return a `fetch` to hand to the client. Last.fm keeps its method wrapper (one request per method) and loses the retry hook it never used | Adopted (I asked Claude to fix it) | The reviewer's scenarios are now in `external-budget.db.test.ts`: 250 MBIDs with a budget of 1 send 1 request and reject with 429 (were 3 requests); a 503 on the second of two batches sends 3 requests (was 4). The file truncates `rate_limits` before each test, which the reviewer's version didn't, so it reruns cleanly |
+| 2 | K1, K2 (abstraction-skeptic): wrappers with no production caller yet; single-use options | No change | Rejected by the judge | Unproven (the delete-and-rerun wasn't finished), and the budgets are planned phase 2 groundwork. S1's fix removed the generic retry hook anyway |
+| 3 | Performance (four unproven items: the 1 s retry in type-ahead, the sleep holding a function, bursts within a minute, one Postgres write per request) | Measure in phase 4 when routes use the clients | Rejected for now by the judge | Nothing calls these clients yet; type-ahead searches the local `artists` table first (plan). Check whether type-ahead should skip the retry when wiring it in |
+| 4 | Security unproven: upstream text in logs (no length cap or newline stripping) | Revisit if a path from visitor input to that text appears | Noted | No such path found |
+
+## 2026-12-02 · Replacing Last.fm, phase 3: tables keyed by MBID
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Change `artists` / `artist_similar` in place, or add new tables? | New tables `mb_artists` (MBID primary key, name not unique, disambiguation, tags, ListenBrainz listeners, a fetched-at per source) and `mb_artist_similar` (both sides reference `mb_artists`, match scaled 0–1); the Last.fm tables stay for v2 until phase 7 drops them | New tables | In place would break v2's upsert on `name_norm` between phases 3 and 7 and need "rows without an MBID are stale" logic. New tables keep every phase green; decision 3 (let Last.fm rows expire) still holds |
+| 2 | What phase 3 covers | Artists, similar lists and listener counts (`server/cache/artists.ts`). Tracks by MBID go to phase 4 with the track choice, tag charts to phase 6 with the blind test control, type-ahead on `mb_artists` to phase 5 | Adopted | Each table arrives with the code that uses it |
+| 3 | Similar artists from ListenBrainz arrive with a name only | Store them as `mb_artists` rows without `info_fetched_at` | Adopted | The foreign key needs them, and type-ahead can search them (the plan's "local table first"); a later lookup fills in tags and keeps the row |
+| 4 | Writing a few hundred listener counts | One `update … from (values …)` statement instead of one update per artist | Adopted | A candidate list is up to ~300 artists; one round trip instead of 300 |
+| 5 | Scaling ListenBrainz scores to 0–1 | Exercise 4 (`docs/exercises/04-scale-scores.md`): `scaleScores` divides by each list's highest score | Done by Claude at my request | Raw scores depend on the seed (Nubya Garcia's best is 376, Jungle's 1242). `Math.max(0, ...scores)` covers both the empty list (`Math.max()` is `-Infinity`) and a highest of 0. The exercise page stays as a reference |
+
+## 2026-12-02 · Learning loop without exercises
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Keep exercises? | — | No more exercises; concept explanations stay (frontend analogies, `docs/concepts.md`, the "after each step" explanation) | My call. CLAUDE.md, the `/review-panel` skill and the judge no longer offer exercises; `docs/exercises/` stays as a record |
+
+## 2026-12-02 · Review of phase 3 (tables keyed by MBID)
+
+`/review-panel` on the uncommitted phase 3 changes with eval-integrity, performance and abstraction-skeptic.
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | E1 (eval-integrity, judged must fix): two requests refreshing the same stale seeds in opposite order deadlock (Postgres 40P01) and one fails | Sort the stale seeds by MBID before the transaction, so every transaction locks them in the same order | Adopted (I asked Claude to fix it) | The reviewer's scenario is now in `artists.db.test.ts`: red 3 of 3 runs without the fix ("deadlock detected"), green 5 of 5 with it. Alternatives: an advisory lock per seed, or retrying on 40P01; the fixed order removes the cause instead |
+| 2 | P1 (performance, follow-up): `getSimilarArtists` sends 4 statements per stale seed (24 for 5 seeds) | Batch them into 4 statements for all seeds | Phase 4 | Nothing calls it yet; the app sends at most 3 seeds, and a seed's list is refreshed once in 30 days. Measure on the Recommend path when it's wired, keeping the lock order fixed |
+| 3 | Abstraction-skeptic: no findings; unproven items (`getListeners` concurrency, `scaleScores` range, the `similar_mbid` index, waterfalls between lookups) | — | Rejected by the judge | No failing evidence; `getListeners` in opposite order is now a passing test. Pool drift and v2/v3 stats separation get re-checked in phases 4 and 6 |
+
+## 2026-12-02 · Replacing Last.fm, phase 4: recommendations v3
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | How to find a record's song on iTunes | Two steps: the iTunes artist ID, then `lookup?id=…&entity=song` (the artist's songs, most popular first). The ID from MusicBrainz's Apple Music link, else iTunes' artist search by name | Apple link, then name | Searching songs by name finds other artists' songs titled "Jungle". The link is exact (10 of 12 sampled artists have one); the name search has to choose among ten artists called Jungle, so it compares iTunes' genre with the MusicBrainz tags (the US store, whose genres are in English) |
+| 2 | Which of the artist's songs | Their own (a lookup also returns songs by others featuring them) with a preview, skipping remixes and live versions unless that's all there is; TW, then US, then JP | Adopted | Decision 4 (iTunes' own order with a feature/remix/live filter). "Live" only counts as a version marker: "Live Forever" is a studio song |
+| 3 | How the algorithm tells artists apart | An optional `key` on candidates (`keyOf` = key or nameNorm): v3 sets the MBID, v2 is unchanged. Exclusions match by key or MBID | Adopted | v2 merged by name, which would turn two Steve Lacys into one record. Optional rather than required keeps v2 and its tests untouched until phase 7 deletes v2 |
+| 4 | Version label | `v3`, through a `algoVersion` parameter on `recommend()` | Adopted | Same ranking rules, but different similar lists; decision 5 keeps v2 and v3 ratings apart |
+| 5 | Tags for choosing the iTunes artist | One batched MusicBrainz lookup for the ten records (cached 30 days), only when waiting for previews; a failure leaves the tags empty | Adopted | Similar artists arrive from ListenBrainz with a name only. Cost is one request per list, and only the 2 in 12 without an Apple link need it |
+| 6 | Phase 3 review P1: `getSimilarArtists` sent 4 statements per stale seed | All stale seeds in one transaction of 5 statements: lock the seeds in MBID order (`for no key update`), insert the new artists sorted by MBID, delete, insert, update | Adopted | Locally, 5 seeds × 100 artists went from 50 ms to 34 ms (median of 7), 20 statements to 5; on Neon each saved statement is a round trip. `for update` deadlocked 3 of 3 runs when each seed is in the other's list (the foreign key's "key share" lock waits on it); `no key update` passes. Both cases are tests in `artists.db.test.ts` |
+
+## 2026-12-02 · Review of phase 4 (recommendations v3)
+
+`/review-panel` on the uncommitted phase 4 changes with security-abuse, eval-integrity, performance and abstraction-skeptic.
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | E1 (eval-integrity, judged must fix): when ListenBrainz failed for one stale artist, `getListeners` threw away the cached counts too, so a "mainstream" or "obscure" list came back in similarity order but kept its label, skewing the per-setting Taste Check stats | `getListeners` catches the ListenBrainz error itself: stale artists get null (not stored, so the next request retries), fresh counts stay. The `listenersOrNone` wrapper goes | Adopted (I asked Claude to fix it) | v2's rule: a failed lookup costs only that artist its popularity score. The reviewer's test failed before the fix and passes after; the scenario is now in `recommendations-v3.db.test.ts`, plus a cache-level test in `artists.db.test.ts` |
+| 2 | S1 + P2 (follow-up): one cold list can make up to 4 iTunes calls per record (artist search plus TW, US, JP), 40 for 10 records against the site-wide 20 a minute; records past the budget show an error | One batched `lookup?id=a,b,c` per store for the whole list | Before phase 5 wires v3 into the routes | Up to 3 store lookups per record is v2's cost already (decision 4); v3 adds the artist search for the ~2 in 12 artists without an Apple Music link. Nothing calls v3 yet |
+| 3 | S2 + P3 (follow-up): the Apple Music link costs one MusicBrainz request per record and isn't kept when iTunes then fails, so retries pay again | Fetch the links in the batched, cached `getArtistsByMbid` call and store them (a schema change) | Phase 5 gate | With iTunes over budget, one IP at 10 lists a minute could spend ~100 MusicBrainz calls a minute, over the site's 60, blocking seed search for everyone |
+| 4 | P1: try the stores in parallel instead of in turn | No change | Rejected by the judge | Triples iTunes calls, against S1; budget wins over latency |
+| 5 | K1: inline `getPreviewV3`, `listenersOrNone`, `tagsOrNone` | No change (E1's fix removed `listenersOrNone` anyway) | Rejected by the judge | Only −15 lines; `getPreviewV3` mirrors v2's `getPreview`, which `/api/previews` calls, so phase 5 likely gives it a second caller |
+| 6 | Unproven: seed and exclude lists of any length, editable Apple Music links, the production MusicBrainz client not yet wired to its budget, v3 rounds in the per-setting stats, control songs telling apart | — | Rejected for now by the judge | No failing evidence. Re-check list limits and the MusicBrainz budget wiring in phase 5, the stats and the control group in phase 6 |
+
+## 2026-12-02 · Replacing Last.fm, phase 5: seeds by MBID
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | What Enter does in the artist input | Take the highlighted suggestion, else the top one; if the search is still running, wait for it. Typing again cancels the wait | Take the top suggestion (my pick of the options) | Every seed then has an MBID, so the recommendations page never has to guess. Free text without a match says "No artist found. Check the spelling." |
+| 2 | URL shape | Names and MBIDs side by side, paired by position: `?seed=Jungle&mbid=…&explore=Pond&exploreMbid=…`; a blank MBID keeps a name's place | Paired params (my pick) | The name keeps the link readable and the MBID says which artist. Alternatives: MBIDs only (unreadable links) or `name:mbid` in one value (names can contain any character) |
+| 3 | Links from before MBIDs (and By vibe picks, which are still names) | The page searches MusicBrainz for the name and asks which artist it meant, showing each one's disambiguation | Ask which artist (my pick) | Guessing the first match would silently pick the wrong Jungle. An explore level without an MBID ends the path there |
+| 4 | Phase 4 review S1 | One iTunes lookup per store for every artist still waiting (`lookupSongs(ids)`), instead of one per artist | Adopted | A cold list now costs at most 3 song lookups plus an artist search for each artist without an Apple Music link (~13 calls, was up to 40) against the site-wide 20 a minute |
+| 5 | Phase 4 review S2 | Store each artist's iTunes ID as soon as it is found (`song_fetched_at` says whether the song step finished, migration 0010), so a failed song lookup doesn't pay for the MusicBrainz link again | Adopted, instead of batching the links | Checked with a live request: MusicBrainz's search API (which `getArtistsByMbid` batches through) returns no URL relations, so the links can't be batched. The per-record link request stays (P3), at concurrency 3 |
+| 6 | Type-ahead source | One MusicBrainz search per typed text, cached a day, results stored as name-only `mb_artists` rows; ranked exact name first, then ListenBrainz listeners. Keeps the 503 retry | Adopted | MusicBrainz ranks by text match, not popularity. The day cache and the site-wide 60 a minute keep type-ahead within MusicBrainz's 1 request a second |
+| 7 | Interim until phase 6 | Taste Check and Stats keep sending seed names to v2; By vibe picks arrive as names and get the "which artist?" step | Adopted | Phase 6 moves the blind test's control group and the agent's tools to the new sources; splitting it keeps this change reviewable |
+| 8 | E2E | Seed v3 through fake MusicBrainz, ListenBrainz and iTunes clients (Radiohead's real MBID, its recorded similar names), keep the v2 seed for Taste Check; `addArtist` waits for hydration and up to 15 s for Enter's search | Adopted | The old 1 s retry loop would keep cancelling Enter's wait against the live MusicBrainz search in the smoke run |
+
+## 2026-12-02 · Review of phase 5 (seeds by MBID)
+
+`/review-panel` on the uncommitted phase 5 changes with security-abuse, eval-integrity, a11y, performance and abstraction-skeptic.
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | S1 + S2 (security-abuse, judged must fix): one visitor, inside their own route limits (search 60 a minute; previews 60 artists, each costing a MusicBrainz link lookup), could spend the site's whole MusicBrainz budget (60 a minute) and lock everyone else out of search and uncached lists for the minute | A per-visitor allowance: 15 MusicBrainz requests a minute (a quarter), charged for every request made for that visitor, in front of the site-wide budget (`visitorMusicbrainzFetch`). Over it, search and recommendations answer 429; previews skip the Apple Music link and use iTunes' name search | Per-visitor allowance (my pick, of: lower limits only; a reserved slice for search) | Lower limits alone still let one visitor spend about 38 of 60; a reserved search slice can still be emptied by one fast typist. Now it takes four visitors together. The route clients are built per request for the visitor (`getMusicbrainzClient(visitor)`, `v3Deps(visitor)`); search's day cache charges a miss to whoever caused it and a hit to nobody. Trade-off: a name-search pick made over budget is kept 30 days like a linked one. The reviewer's scenario, rewritten for two visitors, is `musicbrainz-visitor-allowance.db.test.ts` (red before the fix) |
+| 2 | A1 (a11y, judged must fix): after picking an artist on "Which X?", focus fell to the page body, because the panel (and its button) is replaced and the next view renders only after its data arrives | Each panel's `h1` shares the `heading` ref with `tabindex="-1"`; choosing or removing an artist sets a flag, and the next different heading to render takes focus | Adopted (I asked Claude to fix it) | Covers the judge's follow-up too (focus after Remove, and landing on "Not enough listening data"). Three tests in `recommendations.test.ts`, red before the fix |
+| 3 | P1 + P2 (performance, follow-up): the second preview batch waits for the whole first one (records 4–10 at ~2.85 s instead of ~1.8 s with stand-in latencies), and previews arrive per batch, not per record | Not now | Follow-up | Starting both batches together raises MusicBrainz concurrency, against row 1; phase 4 row 4 already put the budget ahead of latency. Revisit with the allowance in place, starting with emitting already-cached records first |
+| 4 | Unproven, rejected by the judge for now: made-up seed MBIDs costing a MusicBrainz call each, `mb_artists` rows from searches never expiring, MusicBrainz names in the reasons prompt (already deferred), retry storms at link concurrency 3, no feedback for Enter with nothing to take, contrast of the disambiguation line, and the Taste Check's interim on v2 names (decision 7 above) | — | Rejected for now | No failing evidence. The per-visitor allowance also bounds the made-up MBID cost. Re-check the Taste Check items in phase 6 |
+
+## 2026-12-02 · Replacing Last.fm, phase 6: Taste Check and By vibe on MBIDs
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Where the Taste Check's control genre comes from | The seeds' top tag, only if it's on MusicBrainz's curated genre list (`server/musicbrainz/genres.json`, 2,228 genres, `pnpm record:genres`) | Only official genres (my pick) | MusicBrainz tags are free-form: "british" or "male vocalists" would make a poor comparison. The list is one request and changes slowly, so it's a recorded file, not a runtime call |
+| 2 | The control group's artists | `getGenreChart`: MusicBrainz's tag search (50 artists) ordered by ListenBrainz listeners, cached 30 days in `mb_tag_charts` (migration 0011); empty charts aren't stored. A round draws 6 candidates not among the seeds or records and finds each one's song like a record's | Adopted | MusicBrainz ranks a tag search by match, not popularity. The search also returns each artist's tags, stored as its `mb_artists` info, so the song lookup can choose among same-name iTunes artists |
+| 3 | What a round stores | Seeds as lowercased MBIDs, `algo_version` "v3"; stats per setting filter on v3. Old rounds keep their names and "v2" | Adopted | The stats page headlines the newest version, so it switches to v3 once v3 rounds exist; v2's results stay in the per-version table |
+| 4 | An old name-only Taste Check link | "Which X?" with a link to the recommendations page, which already asks which artist was meant | Send to the picker (my pick) | One place to choose among same-name artists instead of two |
+| 5 | How the By vibe agent names artists | By MBID: every tool result carries name, MBID and (when there is one) disambiguation; `get_artist` and `get_similar_artists` take an MBID (plus a name for the step label); `suggest_artists` takes `[{mbid, why}]`, checked against the MBIDs the run's lookups returned | By MBID (my pick) | A name would bring back the "which Steve Lacy?" question after the agent had already looked the right one up. An MBID the lookups didn't return, or one that isn't an MBID, goes back to the model as an error it can correct |
+| 6 | MusicBrainz allowance for the agent and rounds | The agent and the blind-test route use `v3Deps(visitorKey(event))`, so they draw on the same 15-a-minute allowance. A 429 inside the agent fails only that step; the blind-test route answers 429 | Adopted | A round in "wait" mode can need more than 15 MusicBrainz requests when nothing is cached (tags, up to 10 Apple Music links, the chart search, 6 control links); past the allowance the links fall back to iTunes' name search, so the round still completes |
+| 7 | Leftovers | `lastfm-artist-search.ts` deleted (its only caller was the agent). `tag-charts.ts` and the rest of Last.fm go in phase 7. The E2E seed is v3 only: Radiohead tagged "rock" (on the genre list) and a six-artist "rock" chart with songs | Adopted | — |
+
+## 2026-12-02 · Review of phase 6 (Taste Check and By vibe on MBIDs)
+
+`/review-panel` on the uncommitted phase 6 changes with security-abuse, eval-integrity, a11y, performance and abstraction-skeptic.
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | E1 + E2 (eval-integrity, judged must fix): control artists were excluded only by MBID. Another MusicBrainz "Nirvana" without an Apple Music link is found by iTunes' name search, which gives the famous one, so a seed's own song could play as a random pick; two same-name chart artists could give the same song twice, which tells the listener both are random picks | `createBlindTest` also drops chart artists named like a seed or a recommended artist (as v2 did); `pickRound` never plays a preview twice in a round, in either group, and never uses any recommended song as a control song | Adopted (I asked Claude to fix the must-fix items) | The name-search fallback is the normal cold-round path (phase 6 decision 6). Deduping in `pickRound` also covers two recommended artists that lead to one iTunes artist. The reviewer's tests are `blind-tests-control.db.test.ts` (fixtures widened so a correct round can still form), plus two `pickRound` unit tests; each fails with its fix reverted |
+| 2 | S1 (security-abuse, judged must fix): `mb_tag_charts` was keyed by `tagKey`, which drops punctuation, while MusicBrainz searches the tag literally, so a By vibe lookup for "RB" stored a stray chart that every "r&b" Taste Check round read for 30 days | Key (and search) by the tag trimmed and lowercased | Adopted | MusicBrainz stores tags in lowercase, so lowercasing loses nothing. The column keeps its name `tag_key` (a comment says what it holds) rather than regenerating migration 0011. Test: `genre-chart-key.db.test.ts` |
+| 3 | P1 (performance, follow-up): the control branch starts only after the recommendations finish, about 1 s of a cold round with 200 ms fake upstreams | Not now | Follow-up | Only a genre's first round in 30 days; parallel branches share the MusicBrainz budget, so the real saving is smaller. Would need extra candidates filtered afterwards |
+| 4 | K1 (abstraction-skeptic, follow-up): `pickTopTag`'s `isGenre` parameter and the Last.fm `NOT_GENRES` list are dead on the v3 path | Not now | Follow-up, with phase 7's Last.fm removal | Readability only; removing the predicate ties the unit tests to `genres.json` |
+| 5 | A1 (a11y, follow-up): two By vibe picks with the same name get identical "Remove <name>" buttons | Not now | Follow-up | Rare (the agent would have to pick two same-name artists); fix with `aria-describedby` pointing at each pick's reason |
+| 6 | Unproven items (iTunes cost of the fallback, arbitrary agent tags, control genre drifting as charts overwrite `mb_artists.tags`, focus on "Which X?", contrast) | — | Rejected for now | No failing evidence |
+
+## 2026-12-02 · Replacing Last.fm, phase 7: final cleanup
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | The Last.fm-era tables (`artists`, `artist_similar`, `tracks`, `tag_charts`) | Drop them in migration 0012 once no code reads them | Drop them (my pick) | They only cached Last.fm data. Running it on Neon deletes those rows for good, so I run it myself before the deploy, with 0008–0011 |
+| 2 | The reasons prompt said the list came from "Last.fm's similar-artist data" | Say ListenBrainz instead, keeping `REASONS_PROMPT_VERSION` | Reword, keep the cache (my pick) | A version bump would rewrite every cached reason at the cost of new Claude calls; the wording is context, not a change in what's asked. I run `pnpm record:reasons` by hand to refresh its fixture |
+| 3 | Naming after v2 is gone | `recommendations-v3.ts` becomes `recommendations.ts`, the `…V3` functions lose the suffix, `v3Deps` becomes `musicDeps`, and `ALGO_VERSION` is "v3" (`recommend()` no longer takes a version) | Adopted | One pipeline left, so the suffix said nothing. Stored rounds keep their own "v2" or "v3" |
+| 4 | K1 from the phase 6 review | `pickTopTag` checks MusicBrainz's genre list itself; the Last.fm junk list and the `isGenre` option are gone | Adopted | Tests now use real genres from `genres.json` |
+| 5 | Fixtures | Radiohead's similar list recorded from ListenBrainz (`similar-radiohead.json`), used by the E2E seed and the algorithm's tests; `record:reasons` runs on MusicBrainz and ListenBrainz with no Last.fm key | Adopted | — |
+| 6 | Left for later | iTunes `searchTracks` (only v2 used it) stays with its tests; P1 and A1 from the phase 6 review; a MusicBrainz and ListenBrainz credit on the site itself (today only the README credits sources) | Follow-ups | Not Last.fm code; the site credit is a design change to discuss first |
+
+## 2026-12-02 · Review of phase 7 (final cleanup)
+
+/review-panel on the uncommitted phase 7 change with security-abuse, eval-integrity, performance and abstraction-skeptic. Nothing must be fixed before committing.
+
+| # | Finding | Judge | Decision | Reason |
+|---|---|---|---|---|
+| 1 | K1: `SeedNotFoundError.suggestions` is always `[]`, left from the deleted Last.fm typo suggestions | Follow-up | Fixed: the field, the 404's `data.suggestions` and the test mocks are gone | A seed MBID comes from type-ahead, so there's no typo to correct; no page read it |
+| 2 | Two wrong comments: `streamPreviews` pointed at itself, and the `previews` rate limit said unknown artists cost a lookup (they cost nothing; uncached songs do) | Follow-up | Fixed | — |
+| 3 | P1: on a cold cache `getPreviews` waits for the MusicBrainz tag batch before the Apple Music link lookups (930 ms vs about 600 ms with 300 ms fake latency) | Follow-up | Later, with the other preview-latency follow-up (phase 5 review, row 3) | Already there before this change. The fix: fetch tags only for artists with no link. Real MusicBrainz pacing makes the saving smaller, so measure it then |
+| 4 | K2: inline `tagsOrNone` | Rejected | Keep | Decided in the phase 4 review, and the P1 fix keeps the tag fetch as its own step |
+| 5 | Unproven: one cached-song query per card, `getListeners` in sequence, bundle and headers not checked; one flaky blind-test db run | Rejected | — | Not measured or not reproduced (the flaky run passed 5 reruns; reviewers shared `music_test`) |
+

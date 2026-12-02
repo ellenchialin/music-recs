@@ -1,0 +1,98 @@
+{
+  "status": 200,
+  "body": {
+    "resultCount": 10,
+    "results": [
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Jungle",
+        "artistLinkUrl": "https://music.apple.com/us/artist/jungle/825833522?uo=4",
+        "artistId": 825833522,
+        "amgArtistId": 353580,
+        "primaryGenreName": "Electronic",
+        "primaryGenreId": 7
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Jungle",
+        "artistLinkUrl": "https://music.apple.com/us/artist/jungle/1712951703?uo=4",
+        "artistId": 1712951703
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Jungle",
+        "artistLinkUrl": "https://music.apple.com/us/artist/jungle/1372483140?uo=4",
+        "artistId": 1372483140,
+        "primaryGenreName": "Hip-Hop/Rap",
+        "primaryGenreId": 18
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Jungle",
+        "artistLinkUrl": "https://music.apple.com/us/artist/jungle/60678889?uo=4",
+        "artistId": 60678889,
+        "amgArtistId": 1055385,
+        "primaryGenreName": "Rock",
+        "primaryGenreId": 21
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Jungle",
+        "artistLinkUrl": "https://music.apple.com/us/artist/jungle/1841731560?uo=4",
+        "artistId": 1841731560,
+        "primaryGenreName": "Reggae",
+        "primaryGenreId": 24
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Jungle",
+        "artistLinkUrl": "https://music.apple.com/us/artist/jungle/1741536392?uo=4",
+        "artistId": 1741536392,
+        "primaryGenreName": "Latin",
+        "primaryGenreId": 12
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Jungle",
+        "artistLinkUrl": "https://music.apple.com/us/artist/jungle/1327049852?uo=4",
+        "artistId": 1327049852,
+        "primaryGenreName": "Latin",
+        "primaryGenreId": 12
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Jungle",
+        "artistLinkUrl": "https://music.apple.com/us/artist/jungle/1453214344?uo=4",
+        "artistId": 1453214344,
+        "primaryGenreName": "Hip-Hop/Rap",
+        "primaryGenreId": 18
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Jungle",
+        "artistLinkUrl": "https://music.apple.com/us/artist/jungle/1446289601?uo=4",
+        "artistId": 1446289601,
+        "primaryGenreName": "Rock",
+        "primaryGenreId": 21
+      },
+      {
+        "wrapperType": "artist",
+        "artistType": "Artist",
+        "artistName": "Jungle",
+        "artistLinkUrl": "https://music.apple.com/us/artist/jungle/1456026752?uo=4",
+        "artistId": 1456026752,
+        "primaryGenreName": "Hip-Hop/Rap",
+        "primaryGenreId": 18
+      }
+    ]
+  }
+}

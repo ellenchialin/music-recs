@@ -1,0 +1,4 @@
+{
+  "status": 400,
+  "body": "<!doctype html>\n<html lang=en>\n<title>400 Bad Request</title>\n<h1>Bad Request</h1>\n<p>1 validation error for SimilarArtistsViewerInput<br>artist_mbids -&gt; 0<br>  value is not a valid uuid (type=type_error.uuid)</p>\n"
+}

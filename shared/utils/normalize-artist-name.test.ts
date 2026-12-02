@@ -26,7 +26,7 @@ describe("normalizeArtistName", () => {
     expect(normalizeArtistName(combining)).toBe(normalizeArtistName(precomposed));
   });
 
-  // Accents are part of the name; Last.fm decides whether Sigur Rós is Sigur Ros
+  // Accents are part of the name; MusicBrainz decides whether Sigur Rós is Sigur Ros
   it("keeps accents and non-Latin scripts as they are", () => {
     expect(normalizeArtistName("Sigur Rós")).toBe("sigur rós");
     expect(normalizeArtistName("宇多田ヒカル")).toBe("宇多田ヒカル");

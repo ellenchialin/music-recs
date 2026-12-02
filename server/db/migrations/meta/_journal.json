@@ -57,6 +57,41 @@
       "when": 1794895561199,
       "tag": "0007_blind_test_popularity",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796201543884,
+      "tag": "0008_mb_artists",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796202902456,
+      "tag": "0009_mb_artist_songs",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796204176513,
+      "tag": "0010_mb_artist_songs_steps",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796208243751,
+      "tag": "0011_mb_tag_charts",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796210117139,
+      "tag": "0012_drop_lastfm_tables",
+      "breakpoints": true
     }
   ]
 }

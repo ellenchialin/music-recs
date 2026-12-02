@@ -10,8 +10,9 @@ import {
   seedsLabel
 } from '~/utils/recommendations-route'
 
-// /taste-check?seed=…(&popularity=…): a blind test of three unnamed songs, rated 1–5, then revealed. A round is created only on
-// Start, so crawlers opening the page don't create rounds
+// /taste-check?seed=…&mbid=…(&popularity=…): a blind test of three unnamed songs, rated 1–5, then revealed. A round is created
+// only on Start, so crawlers opening the page don't create rounds. Rounds are built by MBID; a seed without one (a link from
+// before MBIDs) is sent to the recommendations page, which asks which artist it meant
 
 type Song = { position: number; previewUrl: string }
 type Revealed = {
@@ -23,6 +24,7 @@ type Revealed = {
 }
 const route = useRoute()
 const query = computed(() => parseRecommendationsQuery(route.query))
+const unresolved = computed(() => query.value?.seeds.find((s) => !s.mbid) ?? null)
 const player = usePreviewPlayer()
 
 const phase = ref<'intro' | 'starting' | 'rating' | 'revealing' | 'revealed'>(
@@ -48,7 +50,7 @@ function messageFor(err: unknown) {
 }
 
 async function start() {
-  if (!query.value) return
+  if (!query.value || unresolved.value) return
   player.stop()
   phase.value = 'starting'
   error.value = ''
@@ -57,7 +59,7 @@ async function start() {
       '/api/blind-tests',
       {
         method: 'POST',
-        body: { seeds: query.value.seeds, popularity: query.value.popularity }
+        body: { seeds: query.value.seeds.map((s) => s.mbid), popularity: query.value.popularity }
       }
     )
     roundId.value = round.id
@@ -159,6 +161,22 @@ useShareMeta(() => ({
           class="mt-6 inline-block border-3 border-ink bg-teal px-5 py-2.5 font-wide text-lg font-black"
         >
           Back to home
+        </NuxtLink>
+      </section>
+
+      <section v-else-if="unresolved">
+        <h1 class="font-wide text-4xl font-black sm:text-5xl">
+          Which {{ unresolved.name }}?
+        </h1>
+        <p class="mt-3 text-lg">
+          More than one artist can go by that name. Pick the one you meant,
+          then take the Taste Check from their recommendations.
+        </p>
+        <NuxtLink
+          :to="recommendationsLocation(query.seeds, [], query.popularity)"
+          class="mt-6 inline-block border-3 border-ink bg-teal px-5 py-2.5 font-wide text-lg font-black"
+        >
+          Pick the artist
         </NuxtLink>
       </section>
 

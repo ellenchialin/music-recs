@@ -1,21 +1,24 @@
 import { normalizeArtistName } from "../../shared/utils/normalize-artist-name";
 import type { RatingStats, VersionStats } from "../../shared/types/stats";
+import genres from "../musicbrainz/genres.json" with { type: "json" };
 import { tagKey } from "./tag-key";
 
 export type Song = { artist: string; title: string; previewUrl: string };
 export type RoundSong = Song & { isRecommended: boolean };
 
-// Last.fm tags are user-entered; these describe the listener, not the music
-const NOT_GENRES = new Set(["seenlive", "favorites", "favourites", "favorite", "favourite", "albumsiown", "spotify"]);
+// MusicBrainz's curated genre list (pnpm record:genres), by tagKey so "Hip-Hop" matches "hip hop"
+const MUSICBRAINZ_GENRES = new Set(genres.map(tagKey));
+export const isMusicbrainzGenre = (tag: string) => MUSICBRAINZ_GENRES.has(tagKey(tag));
 
-// The genre the control songs come from: the tag shared by the most seeds, counting spellings
-// like "j-pop" and "JPop" as one. Ties go to the first seed's order
+// The genre the control songs come from: the tag on MusicBrainz's genre list shared by the most
+// seeds, counting spellings like "j-pop" and "JPop" as one. Ties go to the first seed's order.
+// Only listed genres count: MusicBrainz tags also hold things like "british" or "seen live"
 export function pickTopTag(seedTags: string[][]): string | null {
   const counts = new Map<string, { tag: string; seeds: number }>();
   for (const tags of seedTags) {
     for (const key of new Set(tags.map(tagKey))) {
-      if (!key || NOT_GENRES.has(key)) continue;
       const first = tags.find((t) => tagKey(t) === key)!;
+      if (!key || !isMusicbrainzGenre(first)) continue;
       const entry = counts.get(key) ?? { tag: first, seeds: 0 };
       entry.seeds++;
       counts.set(key, entry);
@@ -44,6 +47,11 @@ function shuffle<T>(items: T[], random: () => number): T[] {
 
 // Three songs, one or two of them recommended, in random order. Randomness is passed in for tests.
 // null when there aren't enough songs with previews
+function uniqueBy<T>(items: T[], key: (item: T) => string): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => !seen.has(key(item)) && Boolean(seen.add(key(item))));
+}
+
 export function pickRound({
   recommended,
   control,
@@ -53,11 +61,16 @@ export function pickRound({
   control: Song[];
   random: () => number;
 }): RoundSong[] | null {
+  // One preview never plays twice: same-name artists with different MBIDs can lead to the same
+  // iTunes artist, and a repeat would tell the listener both copies are in one group. A control
+  // song may not be any recommended song, picked for this round or not
+  const recommendedOnce = uniqueBy(recommended, (s) => s.previewUrl);
+  const recommendedUrls = new Set(recommendedOnce.map((s) => s.previewUrl));
   const wanted = random() < 0.5 ? 1 : 2;
-  const fromRecommended = takeRandom(recommended, Math.min(wanted, recommended.length), random);
+  const fromRecommended = takeRandom(recommendedOnce, Math.min(wanted, recommendedOnce.length), random);
   const taken = new Set(fromRecommended.map((s) => normalizeArtistName(s.artist)));
   const fromControl = takeRandom(
-    control.filter((s) => !taken.has(normalizeArtistName(s.artist))),
+    uniqueBy(control, (s) => s.previewUrl).filter((s) => !recommendedUrls.has(s.previewUrl) && !taken.has(normalizeArtistName(s.artist))),
     3 - fromRecommended.length,
     random,
   );

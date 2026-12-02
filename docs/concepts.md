@@ -2,6 +2,8 @@
 
 Each concept starts with a frontend analogy, then points to where it lives in this project and how to see it for yourself. Things learned on the previous project (tables, migrations, transactions, advisory locks…) are in job-alert-triage's `docs/concepts.md`; this file covers only what's new.
 
+These notes were written as the project was built. Until December 2026 the artist data came from Last.fm, so some sections use it as their example; Last.fm's code is gone now, and each such section points to where the same idea lives today (MusicBrainz and ListenBrainz, section 21 on).
+
 ## 1. Nuxt: frontend and backend in one project
 
 > **Frontend analogy**: like Next.js's App Router + Route Handlers, but with Vue. `app/` is Vue code that runs in the browser (and during SSR); `server/` is the API, running on Node.
@@ -37,18 +39,18 @@ Tables, migrations and unique constraints came up on the last project; this sect
 | Choice | Why | Alternative |
 |---|---|---|
 | `visitors.id` is a server-generated `uuid` | The ID goes in a cookie. Sequential IDs (1, 2, 3…) let you guess other people's; a random uuid doesn't | A `serial` ID plus a random token column: one more column, no benefit |
-| `artists` is unique on `name_norm`, not `mbid` | Many lesser-known artists have no MusicBrainz ID on Last.fm, and Last.fm itself looks artists up by name | `mbid`: those artists couldn't be stored |
+| `mb_artists` is keyed by `mbid` | Two artists can share a name (two Steve Lacys); an MBID never does. The Last.fm-era `artists` table was unique on `name_norm` instead, because many artists had no MBID on Last.fm | The name: same-name artists would merge into one |
 | `tags` is a `text[]` array column | Tags are only ever read as a whole, never updated one at a time | A separate `artist_tags` table: only worth it to look artists up by tag |
 | `listeners >= 0` is a check constraint | The rule lives in the database, so no buggy code path can break it | Only checking in zod: another write path might skip it |
 | `fetched_at` has a default | The 30-day cache expiry compares it to the current time | — |
 
 > **Frontend analogy**: `name_norm` is like running `trim().toLowerCase()` on a search input before comparing. Display the original `name`; compare with the normalized `name_norm`.
 
-**See it**: open the `artists` table in `pnpm db:studio`, or run `pnpm db:sandbox` and type `\d artists` to see the unique and check constraints.
+**See it**: open the `mb_artists` table in `pnpm db:studio`, or run `pnpm db:sandbox` and type `\d mb_artists` to see the key and check constraints.
 
 ## 4. External API clients: zod validation and a swappable fetch
 
-The code is in `server/lastfm/`: `schemas.ts` (zod), `client.ts` (API calls) and `fixtures/` (recorded real responses).
+Each client lives in its own folder (`server/musicbrainz/`, `server/listenbrainz/`, `server/itunes/`): `schemas.ts` (zod), `client.ts` (API calls) and `fixtures/` (recorded real responses). The first one was Last.fm's, so its quirks are the examples below.
 
 ### zod validates and translates
 
@@ -56,13 +58,13 @@ The code is in `server/lastfm/`: `schemas.ts` (zod), `client.ts` (API calls) and
 
 Last.fm's raw responses are awkward: numbers are strings (`"8500398"`), a missing MBID is `""`, a one-item array becomes a single object, and every item carries image URLs we don't use. `schemas.ts` handles all of it, so the algorithm only sees clean `{ name, mbid: string | null, listeners: number }`.
 
-If the format changes (say Last.fm renames a field), it throws right here instead of letting `undefined` flow into the algorithm and end up as `NaN` on screen.
+If the format changes (say an API renames a field), it throws right here instead of letting `undefined` flow into the algorithm and end up as `NaN` on screen.
 
 ### Why fetch is passed in
 
 > **Frontend analogy**: in component tests you use MSW or mock `fetch` so the test never hits a real backend.
 
-`createLastfmClient({ apiKey, fetch })` uses the global `fetch` by default; tests pass a fake that returns fixture content. That means:
+`createMusicbrainzClient({ fetch })` uses the global `fetch` by default; tests pass a fake that returns fixture content. That means:
 
 - Tests need no network and no API key, so CI can run them.
 - Tests can check that the right URL was requested (the first test in `client.test.ts`).
@@ -72,13 +74,13 @@ This is **dependency injection**: the caller provides what a function needs inst
 
 ### Fixtures are recorded, not hand-written
 
-`pnpm record:lastfm` calls the real API and saves the response, HTTP status included, as JSON. Hand-written fake data tends to look the way you assume it does; recorded data has real quirks like `"listeners": "8500398"`. The one hand-made case (a single item becoming an object) is marked in its test.
+`pnpm record:musicbrainz` (and its siblings) calls the real API and saves the response, HTTP status included, as JSON. Hand-written fake data tends to look the way you assume it does; recorded data has real quirks, like Last.fm's `"listeners": "8500398"` or MusicBrainz answering a search for nonsense with 70,000 fuzzy matches instead of none. The one hand-made case (a single item becoming an object) is marked in its test.
 
-**See it**: open `server/lastfm/fixtures/similar-not-found.json`. When an artist isn't found, Last.fm returns **HTTP 200** with the error in the body, which is why `client.ts` checks the body's `error` field and not just `res.ok`.
+**See it**: open `server/listenbrainz/fixtures/similar-bad-mbid.json`. ListenBrainz's similar-artists host answers a bad request with an **HTML page**, not JSON, which is why its client reads the body as text first and reports the status instead of crashing on `JSON.parse`.
 
 ### A second client: same shape, different quirks
 
-`server/itunes/` is built like `server/lastfm/` (schema + injected fetch + recorded fixtures). The differences all come from real behavior seen while recording:
+`server/itunes/` was built like the Last.fm client (schema + injected fetch + recorded fixtures). The differences all came from real behavior seen while recording:
 
 | | Last.fm | iTunes |
 |---|---|---|
@@ -112,11 +114,11 @@ Another principle: **return `null` rather than guess**. If no preview is found, 
 
 > **Frontend analogy**: TanStack Query's or SWR's `staleTime`. Fresh data is used as is; stale data is refetched. The difference is that this cache lives in Postgres, shared by every visitor and surviving server restarts.
 
-`server/cache/lastfm.ts` follows **cache-aside**:
+`server/cache/artists.ts` follows **cache-aside**:
 
-1. Look up the normalized name in `artists`.
-2. Found and `isFresh(fetched_at, now)` (within 30 days) → return it, **no API call**.
-3. Missing or stale → call Last.fm → write it back → return it.
+1. Look up the MBIDs in `mb_artists`.
+2. Found and `isFresh(info_fetched_at, now)` (within 30 days) → return it, **no API call**.
+3. Missing or stale → call MusicBrainz (one request for all of them) → write it back → return it.
 
 What was learned on the last project all shows up here:
 
@@ -124,15 +126,15 @@ What was learned on the last project all shows up here:
 - **Transaction**: refreshing a stale similar list means "delete the old rows, write the new ones, update `similar_fetched_at`". Think of restocking a shelf. Without a transaction, the clerk clears the old stock while the new stock is still on the cart: a customer walking in now (a concurrent request) sees an empty shelf and gets empty recommendations, and if the clerk is called away halfway (the write fails), the shelf stays empty until the next refetch. With a transaction, it's like restocking behind a curtain: everyone sees either the old shelf or the new one, and a failure halfway rolls everything back, leaving the old list in place.
 - **`now` is passed in**: dependency injection again. Tests can pass "31 days later" without mocking the system clock.
 
-Genre charts follow the same steps in `server/cache/tag-charts.ts`, with one difference: an empty chart isn't stored. A cached empty list would look fresh for 30 days and fail every Taste Check round in that genre, while asking again costs one call.
+Genre charts follow the same steps in `server/cache/genre-charts.ts`, with one difference: an empty chart isn't stored. A cached empty list would look fresh for 30 days and fail every Taste Check round in that genre, while asking again costs one call.
 
-**See it**: open `artists` and `artist_similar` in `pnpm db:studio`. The first lookup of an artist makes 2 API calls (about 700ms); the second makes none (about 3ms).
+**See it**: open `mb_artists` and `mb_artist_similar` in `pnpm db:studio`. The first list for a seed calls MusicBrainz and ListenBrainz; the same list again calls neither.
 
 ### Answer with what's cached, fetch the rest after
 
 > **Frontend analogy**: a feed that renders its list right away with skeletons, then lazy-loads each item's media. Same data, but the visitor sees something in one round trip instead of waiting for the slowest piece.
 
-`/api/recommendations` used to look up all ten previews before answering, so an uncached query took 4–5 s. Now `getRecommendations(..., { previews: "cached" })` reads previews with `getCachedArtistTrack` (no API calls) and marks the rest `pending`. The page's `useCardPreviews` asks `/api/previews` for all the pending ones in **one** request, nearest record first (`previewQueue`). The server looks them up three at a time and streams each back as Server-Sent Events the moment it's found, and `withPreviews` merges them into the cards. The level cache stays untouched, and a failed preview is retried on its own, as a request for that one artist.
+`/api/recommendations` used to look up all ten previews before answering, so an uncached query took 4–5 s. Now `getRecommendations(..., { previews: "cached" })` reads previews with `getCachedArtistSong` (no API calls) and marks the rest `pending`. The page's `useCardPreviews` asks `/api/previews` for all the pending ones in **one** request, nearest record first (`previewQueue`). The server looks them up three at a time and streams each back as Server-Sent Events the moment it's found, and `withPreviews` merges them into the cards. The level cache stays untouched, and a failed preview is retried on its own, as a request for that one artist.
 
 **Why one request and not three at once.** The page used to send three preview requests in the same millisecond. Right after a deploy, Vercel starts a new instance for requests that arrive together, and booting one takes about 2 s before our code runs. A smoke test's trace showed it: of three requests sent together, the record on screen landed on an instance up 1.3 s and took 3.0 s, while its neighbour took 1.0 s on a warm one. One request avoids the burst that makes Vercel scale out, and the reasons stream (section 17) waits until the first missing preview has arrived, so the preview on screen never shares the moment with another request. A failed card's Retry asks again for every failed card of the page, in one request. The `Server-Timing` header (section 18) is how to check: each preview response's `instance` should read well over a few seconds.
 
@@ -140,14 +142,14 @@ Genre charts follow the same steps in `server/cache/tag-charts.ts`, with one dif
 
 > **Frontend analogy**: search for "zzqx" and the backend returns an empty array; SWR caches the empty array and doesn't refetch. A 500 error isn't stored as data, so the next request retries.
 
-`server/cache/tracks.ts` handles the two cases differently:
+`server/cache/artist-songs.ts` handles the two cases differently:
 
 | Case | Handling | Why |
 |---|---|---|
 | iTunes answers normally but no song matches | Store a row with a `null` preview (**negative caching**) | Otherwise every recommendation of this artist asks iTunes again and quickly hits its limit of about 20 a minute |
 | iTunes fails (403, outage) | Store nothing and rethrow | Storing it would leave the artist without a preview for 30 days after iTunes recovers |
 
-The tests `remembers that iTunes had nothing` and `does not cache anything when iTunes fails` check one case each.
+The tests `remembers an artist with no song anywhere, instead of asking every time` and `leaves artists out when the song lookup fails, but keeps their iTunes artist for the retry` check one case each.
 
 ### Where a cache can live: memory, Redis or Postgres
 
@@ -167,7 +169,7 @@ Why this project uses Postgres:
 
 - **Serverless has no lasting memory.** Each request on Vercel may land on a different function instance, and idle instances are thrown away, so an in-memory cache would mostly miss.
 - **One less service.** Postgres is already needed for the Taste Check; Redis (for example Upstash) would be a second bill, a second set of secrets and a second thing that can fail.
-- **The cached data is relational.** `artist_similar` points at `artists` with a foreign key, refreshing a similar list is a transaction, and the Taste Check can join against cached tracks. Redis has no joins or foreign keys.
+- **The cached data is relational.** `mb_artist_similar` points at `mb_artists` with a foreign key, refreshing a similar list is a transaction, and the Taste Check can join against cached tracks. Redis has no joins or foreign keys.
 - **The speed gap doesn't matter here.** A cache hit costs a few ms either way; a miss costs hundreds of ms at Last.fm.
 
 When the other two win:
@@ -187,7 +189,7 @@ each seed's similar list ──mergeCandidates──▶ merge, sum scores, sort
                          ──take the top 10──▶ recommendations (tagged with algo_version)
 ```
 
-Where the data comes from (cache, Last.fm) is `/api/recommendations`' job; the algorithm only takes the plain objects in `types.ts`. That means:
+Where the data comes from (cache, MusicBrainz, ListenBrainz) is the service's job; the algorithm only takes the plain objects in `types.ts`. That means:
 
 - Tests need no database or fixtures; a few hand-written items test one rule.
 - Changing the data source (say, finding candidates by tag) doesn't change the algorithm.
@@ -205,7 +207,7 @@ Where the data comes from (cache, Last.fm) is `/api/recommendations`' job; the a
 |---|---|---|
 | Route | `server/api/recommendations.get.ts` | Rate-limit, validate the query (zod), call the service, map errors to status codes (404, 502) |
 | Service | `server/services/recommendations.ts` | Wire it together: seeds → cache → algorithm → a preview for each card; decide which errors to rethrow and which to handle |
-| Cache | `server/cache/` | Check Postgres; call Last.fm or iTunes only when needed |
+| Cache | `server/cache/` | Check Postgres; call MusicBrainz, ListenBrainz or iTunes only when needed |
 | Algorithm | `server/utils/recommend/` | Pure functions that don't know where the data comes from |
 
 Tests follow the layers: the algorithm with hand-written data (unit), the cache and service with fake clients and a test database (db), and the route, now only a few lines, checked by hand with `curl`.
@@ -214,7 +216,7 @@ Tests follow the layers: the algorithm with hand-written data (unit), the cache 
 
 - One artist's preview fails (iTunes 403) → the service catches it for **that card** and returns `preview: { status: "error" }`; the other 9 are fine.
 - A seed isn't found → no recommendations are possible, so it throws `SeedNotFoundError`, which the route turns into a 404 with suggested names.
-- Last.fm is down → the route returns 502 without passing Last.fm's own error message to the client.
+- MusicBrainz is down → the route returns 502 without passing MusicBrainz's own error message to the client (it goes to the server log).
 
 **How many API calls at once?** `mapLimit(items, 3, fn)` is like `Promise.all(items.map(fn))` with at most 3 in flight. All at once is faster but hits rate limits; one at a time never hits them but makes 10 artists slow.
 
@@ -238,7 +240,7 @@ v2 uses **Reciprocal Rank Fusion** (a common way search engines merge result lis
 
 Obscure and Mainstream re-order the 30 most similar candidates (`rerankByPopularity` in `server/utils/recommend/popularity.ts`). Each candidate scores `1 / (5 + similarity rank) + 2 / (5 + popularity rank)`: the same rank formula as merging seeds, for the same reason. Listener counts run from hundreds to millions, so any formula using the raw number is decided by the biggest artist; ranks only ask "who's ahead of whom".
 
-- **Why a pool of 30**: every candidate needs one Last.fm call for its listener count, so the pool has to be small; and anything outside the 30 most similar isn't a good recommendation however popular it is.
+- **Why a pool of 30**: every candidate needs a listener count (one ListenBrainz call covers them all, but with Last.fm it was one call each), so the pool has to be small; and anything outside the 30 most similar isn't a good recommendation however popular it is.
 - **Why Balanced costs nothing**: it skips the whole step, so the default list is exactly algorithm v2 and makes no extra calls.
 - **Why popularity counts double**: at equal weight, swapping two artists' places in the two orders is an exact tie and the setting hardly changes the list.
 
@@ -305,14 +307,14 @@ The algorithm doesn't change: exploring is just another recommendation run with 
 
 **Two pitfalls**:
 
-1. **Caching the whole route** (`defineCachedEventHandler`) skips the limit on cache hits and replays the first caller's response headers to others. Cache only the Last.fm call (`defineCachedFunction`) and rate-limit outside it.
+1. **Caching the whole route** (`defineCachedEventHandler`) skips the limit on cache hits and replays the first caller's response headers to others. Cache only the upstream call (`defineCachedFunction`) and rate-limit outside it.
 2. **SSR can't see the client IP**: when a page calls its own API during server rendering, the request doesn't go over the network, so the API sees no IP and every visitor's SSR shares one "unknown" bucket. `useApiFetch` forwards the client IP in `x-forwarded-for` during SSR (Vercel overwrites that header, so clients can't spoof it).
 
 ## 14. Abuse and frontend security
 
 > **Frontend analogy**: a per-user throttle stops one person spamming a button; it doesn't stop a thousand people pressing it at once. That needs a cap on the shared resource itself.
 
-**Site-wide budgets** (`server/services/external-budget.ts`): one uncached recommendation can make about 46 Last.fm and iTunes calls, so per-IP limits alone could still get our API key or server IP banned. The real clients are wrapped so every call takes from a per-minute budget (`budget:itunes` 20, `budget:lastfm` 200, stored in `rate_limits`). Over budget, the wrapper throws the client's own error, so the existing handling applies: that card's preview becomes "error" (not cached), or the request becomes a 502. When iTunes answers 403/429 it's throttling us, so a **circuit breaker** skips iTunes for 5 minutes instead of making it worse.
+**Site-wide budgets** (`server/services/external-budget.ts`): one uncached recommendation makes several MusicBrainz, ListenBrainz and iTunes calls, so per-IP limits alone could still get our server IP banned. The real clients are wrapped so every request takes from a per-minute budget (`budget:itunes` 20, `budget:musicbrainz` 60, `budget:listenbrainz` 60, stored in `rate_limits`), and each visitor may use at most a quarter of MusicBrainz's. Over budget, the wrapper throws the client's own error, so the existing handling applies: that card's preview becomes "error" (not cached), or the request becomes a 502. When iTunes answers 403/429 it's throttling us, so a **circuit breaker** skips iTunes for 5 minutes instead of making it worse.
 
 **Who is "one client"**:
 
@@ -338,7 +340,7 @@ The page is called Taste Check (`/taste-check`); the method behind it is a blind
 
 > **Frontend analogy**: an A/B test, except the user rates both variants without knowing which is which. Hiding names and covers keeps "this is the recommended one" from biasing the rating.
 
-- **Control group**: popular artists from the seeds' most common Last.fm tag (`pickTopTag`, counting "j-pop" and "JPop" as one), minus the seeds and the recommended artists. Same genre, so recommendations can't win just by being the right style. The chart is cached in `tag_charts` (`getTagChart`, same cache-aside as section 6), so a round costs no extra Last.fm call once a genre has been seen.
+- **Control group**: popular artists from the seeds' most common genre (`pickTopTag`, counting "j-pop" and "JPop" as one, and only tags on MusicBrainz's curated genre list), minus the seeds and the recommended artists, by MBID and by name. Same genre, so recommendations can't win just by being the right style. The chart is cached in `mb_tag_charts` (`getGenreChart`, same cache-aside as section 6), so a round costs no extra search once a genre has been seen. No preview plays twice in a round: a repeat would tell the listener which songs are in the same group.
 - **A round** (`pickRound`): one or two recommended songs plus control songs, three in all, shuffled. Randomness is passed in so tests can pin it.
 - **Secrets stay on the server**: the client gets only preview URLs until the round is rated. `is_recommended` is in the database, not in the response.
 - **One rating per round**: the round is claimed with a single conditional update (`… WHERE rated_at IS NULL RETURNING id`), so two concurrent submissions can't both count. Another visitor's round answers 404, not 403, so round IDs can't be probed.
@@ -357,19 +359,19 @@ The page is called Taste Check (`/taste-check`); the method behind it is a blind
 | Unit (`unit`) | One pure function | Nothing needed | Wrong rules (ranking, stats) |
 | DB (`db`) | Server code + real Postgres | API clients | Wrong SQL, constraints, caching |
 | Component (`nuxt`) | One component in happy-dom | `$fetch`, audio | Wrong UI states |
-| **E2E (`e2e`)** | The built app in Chromium | Only the outside world (Last.fm, iTunes, audio files) | Pieces that work alone but not together: routing, SSR, CSP, cookies, the real `<audio>` |
+| **E2E (`e2e`)** | The built app in Chromium | Only the outside world (MusicBrainz, ListenBrainz, iTunes, audio files) | Pieces that work alone but not together: routing, SSR, CSP, cookies, the real `<audio>` |
 
 E2E tests are slow (seconds each) and have more ways to break, so there are only a few, each covering a main flow. Details stay in the faster layers.
 
 ### Faking the outside world without mocking the server
 
-The browser only talks to our server; our server talks to Last.fm and iTunes. Playwright's `page.route` can only intercept the browser's own requests, so it can't fake the server's calls. Instead the test uses the cache from section 6:
+The browser only talks to our server; our server talks to MusicBrainz, ListenBrainz and iTunes. Playwright's `page.route` can only intercept the browser's own requests, so it can't fake the server's calls. Instead the test uses the cache from section 6:
 
-1. **Seed** (`tests/e2e/global-setup.ts`, run once before the tests): empty every table, then run the real cache code against fake clients that serve the recorded fixtures: `getRecommendations` for Radiohead, again for one Explore level from its first record (made-up similar artists), and `getTagChart` plus `getArtistTrack` for the Taste Check's genre chart. It fills `artists`, `artist_similar`, `tracks` and `tag_charts` in a separate database, `music_e2e`, exactly as real requests would. The seed refuses any database that isn't local, and checks that every card got a preview, since `getRecommendations` turns a failed preview into an error card instead of throwing.
-2. **Serve**: the built server runs against `music_e2e` with a fake Last.fm key, and its outside requests go through a proxy that refuses every connection (`NODE_USE_ENV_PROXY`, which Node 24's `fetch` honors). Every lookup is a cache hit; a miss fails at once instead of quietly using the real API.
-3. **In the browser**: `context.route` answers the preview URLs with a short generated WAV file and blocks every other outside request. Autocomplete (`/api/artists/search`) is answered with an empty list, since it would call Last.fm and is covered by component tests.
+1. **Seed** (`tests/e2e/global-setup.ts`, run once before the tests): empty every table, then run the real cache code against fake clients that serve the recorded fixtures: `getRecommendations` for Radiohead (its real ListenBrainz list), again for one Explore level from its first record (made-up similar artists), and `getGenreChart` plus `getArtistSongs` for the Taste Check's genre chart. It fills `mb_artists`, `mb_artist_similar`, `mb_artist_songs` and `mb_tag_charts` in a separate database, `music_e2e`, exactly as real requests would. The seed refuses any database that isn't local, and checks that every card got a preview, since `getRecommendations` turns a failed preview into an error card instead of throwing.
+2. **Serve**: the built server runs against `music_e2e`, and its outside requests go through a proxy that refuses every connection (`NODE_USE_ENV_PROXY`, which Node 24's `fetch` honors). Every lookup is a cache hit; a miss fails at once instead of quietly using the real API.
+3. **In the browser**: `context.route` answers the preview URLs with a short generated WAV file and blocks every other outside request. Autocomplete (`/api/artists/search`) is answered with an empty list, since it would call MusicBrainz and is covered by component tests.
 
-Seeding through the real cache code rather than hand-written `INSERT`s means the seed can't drift from the schema or the cache's rules. It also means a flow can only be tested end to end if everything it fetches is cached: the Taste Check called Last.fm's genre chart live on every Start, so the chart got its own cache table before it could get an E2E test.
+Seeding through the real cache code rather than hand-written `INSERT`s means the seed can't drift from the schema or the cache's rules. It also means a flow can only be tested end to end if everything it fetches is cached: the Taste Check once called Last.fm's genre chart live on every Start, so the chart got its own cache table before it could get an E2E test.
 
 The three tests (`main-flow`, `explore`, `taste-check`) each cover one main flow: pick an artist and hear a preview; explore a level deeper and come back through the breadcrumb; play a blind round, rate it and reveal it.
 
@@ -387,9 +389,9 @@ E2E answers "does the code work?" with a fake outside world. The smoke test answ
 | | E2E (`pnpm test:e2e`) | Smoke (`pnpm test:smoke`) |
 |---|---|---|
 | Against | The build of this commit, on localhost | Whatever is deployed |
-| Outside APIs | Seeded cache, outside calls refused | Real Last.fm and iTunes |
+| Outside APIs | Seeded cache, outside calls refused | Real MusicBrainz, ListenBrainz and iTunes |
 | When | Every push (CI) | After each production deploy, weekly, and by hand |
-| Fails because | The code is wrong | The code, Vercel, Neon, Last.fm or iTunes is wrong or slow |
+| Fails because | The code is wrong | The code, Vercel, Neon, MusicBrainz, ListenBrainz or iTunes is wrong or slow |
 
 Timing only means something in the smoke test.
 
@@ -414,7 +416,7 @@ It runs twice: desktop, and a phone with Lighthouse's mobile profile (slow 4G, 4
 > **Frontend analogy**: calling an LLM is like calling a third-party API whose response body is written by a person who sometimes improvises. You still validate it with zod, cache it, rate-limit it and have a fallback UI, but you also have to tell it what it may and may not say.
 
 - **Structured output**: instead of asking for "a JSON list, please" and hoping, the request carries a JSON schema (`output_config.format`, built from a zod schema with `zodOutputFormat`). The model can only answer in that shape. We still validate it with our own stricter zod schema (length, known artists), because "valid JSON" isn't the same as "usable text".
-- **Grounding**: the prompt lists what we actually know (the seeds, their Last.fm tags, which seeds each record came from, its rank, its track). The model is told to use only that and well-known genre traits, and to answer `null` when unsure, so an obscure artist gets "Similar to X" instead of an invented fact.
+- **Grounding**: the prompt lists what we actually know (the seeds, their MusicBrainz tags, which seeds each record came from, its rank, its track). The model is told to use only that and well-known genre traits, and to answer `null` when unsure, so an obscure artist gets "Similar to X" instead of an invented fact.
 - **Untrusted input stays on the server**: the browser sends only the same seeds as the recommendations request; the server rebuilds the list from its cache. A client can't make the model write about arbitrary text, and the endpoint can't be used as a free LLM.
 - **Asynchronous, like previews**: records appear first; each reason replaces "Finding the words…" when it arrives. The model's 1–3 s never blocks the page.
 - **Cost control in layers**: a cache per seed set and artist (a repeated query costs nothing), a site-wide daily cap (300 calls), a per-IP rate limit, and a monthly spend limit in the Anthropic Console as the last line. Without an API key (tests, CI, E2E) the feature turns itself off.
@@ -467,8 +469,8 @@ Chrome shows it in DevTools → Network → a request → Timing, under "Server 
 A plain LLM call answers in one go. An **agent** works in a loop: the model asks for a tool, our server runs it and hands back the result, and the model decides what to do next, until it answers.
 
 - **The loop** (`runTasteAgent` in `server/services/taste-agent.ts`): send the conversation; if the reply asks for tools, run them, append each result as a `tool_result`, and send again. It ends when the model calls `suggest_artists`.
-- **Tools are ours, and read-only** (`server/services/taste-tools.ts`): search artists, an artist's tags and listeners, similar artists, a tag's top artists. All go through the same caches and Last.fm budget as the rest of the site. The model can't do anything else: there's no tool for it.
-- **Grounding by rule, not by hope**: the model may only suggest artists its lookups returned (`checkSuggestion`). An invented or misspelled name goes back to it as an error, with one more chance. This keeps every suggestion a real Last.fm artist the recommendations can start from.
+- **Tools are ours, and read-only** (`server/services/taste-tools.ts`): search artists, an artist's tags and listeners, similar artists, a tag's top artists. All go through the same caches and MusicBrainz and ListenBrainz budgets as the rest of the site. The model can't do anything else: there's no tool for it.
+- **Grounding by rule, not by hope**: the model may only suggest artists its lookups returned, by MBID (`checkSuggestion`). An invented MBID goes back to it as an error, with one more chance. This keeps every suggestion a real, unambiguous artist the recommendations can start from.
 - **Limits**: six lookups, then the request forces the final tool (`tool_choice`); 30 seconds per run; 100 runs a day site-wide; 6 a minute per visitor; and a closed connection cancels the run.
 - **The listener's words are data**: the description goes inside `<description>` tags, and the system prompt says it describes music and never changes the instructions. With read-only tools and the grounding check, a description that tries to redirect the model can't do more than produce a bad suggestion.
 - **Showing the work**: each lookup streams to the page twice, when it starts ("Finding artists like Tame Impala…") and when it ends ("20 found", or "Couldn't look this up"). In between, while the model decides, a pulsing line says so ("Reading your description…", then "Deciding what to look up next…"), since those seconds have no event to show. Same SSE as the reasons (section 17), with more kinds of events.
@@ -488,3 +490,27 @@ On a plain Node server nothing stops after a response, so background work just c
 - **The fix**: `server/plugins/vercel-wait-until.ts` sets `event.context.waitUntil` on every request to `waitUntil` from `@vercel/functions`, which finds the current request's Vercel context when it's called and does nothing off Vercel (`bridgeWaitUntil` in `server/utils/platform-wait-until.ts`). Every `event.waitUntil()` in the project works on Vercel now, and nothing changes elsewhere.
 
 **See it**: after the site has been idle for 6+ minutes, open any page, wait 5 seconds, then run `curl -sI "https://musicrecs.ellenchen.dev/api/stats" | grep -i server-timing`. `db-first` should be a few milliseconds (Neon already awake), not near a second.
+
+## 21. MBIDs: an artist's ID, not its name
+
+> **Frontend analogy**: a list's `key`. Rendering by display name (`key={user.name}`) breaks the moment two users share a name; React needs a stable ID that no other item has. An **MBID** (MusicBrainz Identifier) is that key for artists, records and songs across the open music world.
+
+An MBID is a UUID that MusicBrainz gives each entity, for example `42dd1862-7255-47ed-8584-651abce3bf53`. It never changes, even when the artist is renamed, and it is the same everywhere: ListenBrainz, Wikidata and many other services key their data by it.
+
+- **Why the app switches to it**: names are ambiguous. "Jungle" matches the UK duo and Jungle Brothers; "Steve Lacy" matches the singer and a jazz saxophonist. A name is what a person types; an MBID is what they meant. Last.fm hid this by guessing from the name; MusicBrainz shows every candidate with a disambiguation line ("US jazz saxophonist") and lets us keep the choice.
+- **How it travels**: type-ahead shows name plus disambiguation; the chosen MBID goes into the URL with the name (`?seed=Jungle&mbid=…`), so a shared link always means the same artist. The database stores data by MBID; the name is only for display.
+- **Visitor input**: anything in a URL can be edited, so an "MBID" may be garbage. `shared/utils/mbid-batches.ts` sends only well-formed MBIDs upstream, each once, in batches the APIs accept.
+
+**See it**: open `https://musicbrainz.org/search?query=steve+lacy&type=artist`. Each row is a different artist with its own MBID in the link; the disambiguation column tells them apart.
+
+## 22. Replacing a data source: switch, measure apart, then delete
+
+> **Frontend analogy**: moving from one state library to another. You don't rip the old one out first: the new one runs beside it behind the same components, each screen moves over and gets tested, and only when nothing imports the old store do you uninstall it.
+
+Last.fm put its API behind a paid plan, so the data moved to MusicBrainz and ListenBrainz in phases (`docs/plans/replace-lastfm.md`). Three habits made it safe:
+
+- **Side by side first**: new tables (`mb_*`) and a new pipeline ran next to the old ones, so each phase could ship with all tests green. The old code went only when no route used it (phase 7).
+- **A new source is a new algorithm version**: the ranking rules didn't change, but the similar lists did, so v3 got its own label. Blind-test ratings are stored with the version, and the results page keeps v2's numbers apart instead of mixing two different recommenders into one average.
+- **Delete data last, and on purpose**: dropping the four Last.fm tables (migration 0012) removes rows for good, unlike deleting code, which git keeps. It runs after the code that read them is gone, and production runs it only when someone chooses to.
+
+**See it**: run `pnpm db:studio` and look at the table list: only `mb_*` tables hold artist data now. On the live site, `/stats` lists v2 and v3 separately once v3 has rounds.

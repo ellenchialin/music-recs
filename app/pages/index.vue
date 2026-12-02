@@ -152,7 +152,7 @@ function findArtists() {
                     <AnimatePresence>
                       <motion.li
                         v-for="(seed, i) in store.seeds"
-                        :key="seed"
+                        :key="seed.mbid ?? seed.name"
                         class="flex max-w-full flex-none items-stretch border-3 border-ink bg-ink text-paper"
                         :initial="{ opacity: 0, y: 8 }"
                         :animate="{ opacity: 1, y: 0 }"
@@ -171,11 +171,11 @@ function findArtists() {
                         />
                         <span
                           class="truncate py-1 pr-1 pl-3 text-sm font-medium tall:sm:py-1.5 tall:sm:text-base"
-                          >{{ seed }}</span
+                          >{{ seed.name }}</span
                         >
                         <button
                           type="button"
-                          :aria-label="`Remove ${seed}`"
+                          :aria-label="`Remove ${seed.name}`"
                           class="shrink-0 px-2.5 text-lg leading-none font-bold text-paper-muted hover:text-paper disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-paper-muted"
                           @click="store.remove(seed)"
                         >

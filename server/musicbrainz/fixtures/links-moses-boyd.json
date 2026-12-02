@@ -1,0 +1,258 @@
+{
+  "status": 200,
+  "body": {
+    "id": "90c07789-6d90-4b86-9780-0a954cc4469c",
+    "end-area": null,
+    "area": {
+      "type": null,
+      "type-id": null,
+      "id": "f03d09b3-39dc-4083-afd6-159e3f0d462f",
+      "sort-name": "London",
+      "name": "London",
+      "disambiguation": "Greater London"
+    },
+    "ipis": [],
+    "name": "Moses Boyd",
+    "gender": "Male",
+    "sort-name": "Boyd, Moses",
+    "relations": [
+      {
+        "direction": "forward",
+        "url": {
+          "resource": "https://mosesboyd.bandcamp.com/",
+          "id": "a1c6627c-ca36-43e4-9fe3-025cf553a32c"
+        },
+        "type-id": "c550166e-0548-4a18-b1d4-e2ae423a3e88",
+        "attribute-values": {},
+        "type": "bandcamp",
+        "target-credit": "",
+        "end": null,
+        "source-credit": "",
+        "attributes": [],
+        "begin": null,
+        "attribute-ids": {},
+        "ended": false,
+        "target-type": "url"
+      },
+      {
+        "target-credit": "",
+        "attribute-values": {},
+        "type": "discogs",
+        "type-id": "04a5b104-a4c2-4bac-99a1-7b837c37d9e4",
+        "url": {
+          "id": "02c93d2d-88fe-4868-add5-8701eac7ad46",
+          "resource": "https://www.discogs.com/artist/4316913"
+        },
+        "direction": "forward",
+        "ended": false,
+        "target-type": "url",
+        "attribute-ids": {},
+        "begin": null,
+        "attributes": [],
+        "source-credit": "",
+        "end": null
+      },
+      {
+        "end": null,
+        "source-credit": "",
+        "attributes": [],
+        "begin": null,
+        "attribute-ids": {},
+        "ended": false,
+        "target-type": "url",
+        "url": {
+          "id": "4325c168-1120-4e8f-9638-9925255d7a99",
+          "resource": "https://open.spotify.com/artist/1otDUlTEBjcyDQg6CkHRaV"
+        },
+        "direction": "forward",
+        "type-id": "769085a1-c2f7-4c24-a532-2375a77693bd",
+        "attribute-values": {},
+        "type": "free streaming",
+        "target-credit": ""
+      },
+      {
+        "source-credit": "",
+        "end": null,
+        "attribute-ids": {},
+        "target-type": "url",
+        "ended": false,
+        "attributes": [],
+        "begin": null,
+        "type-id": "769085a1-c2f7-4c24-a532-2375a77693bd",
+        "attribute-values": {},
+        "type": "free streaming",
+        "direction": "forward",
+        "url": {
+          "resource": "https://www.deezer.com/artist/9566522",
+          "id": "0d74c988-a4e9-4f05-885a-49e46a2a56ea"
+        },
+        "target-credit": ""
+      },
+      {
+        "end": null,
+        "source-credit": "",
+        "attributes": [],
+        "begin": null,
+        "attribute-ids": {},
+        "ended": false,
+        "target-type": "url",
+        "direction": "forward",
+        "url": {
+          "id": "9a2f3f36-350d-41ce-82dc-e1dca72a53cf",
+          "resource": "http://www.mosesboyd.co.uk/"
+        },
+        "type-id": "fe33d22f-c3b0-4d68-bd53-a856badf2b15",
+        "attribute-values": {},
+        "type": "official homepage",
+        "target-credit": ""
+      },
+      {
+        "source-credit": "",
+        "end": null,
+        "target-type": "url",
+        "ended": false,
+        "attribute-ids": {},
+        "begin": null,
+        "attributes": [],
+        "type": "social network",
+        "attribute-values": {},
+        "type-id": "99429741-f3f6-484b-84f8-23af51991770",
+        "url": {
+          "resource": "https://twitter.com/Mosesboydexodus",
+          "id": "55d2bba9-911e-4729-928b-19175aafa33b"
+        },
+        "direction": "forward",
+        "target-credit": ""
+      },
+      {
+        "target-type": "url",
+        "ended": false,
+        "attribute-ids": {},
+        "begin": null,
+        "attributes": [],
+        "source-credit": "",
+        "end": null,
+        "target-credit": "",
+        "attribute-values": {},
+        "type": "social network",
+        "type-id": "99429741-f3f6-484b-84f8-23af51991770",
+        "url": {
+          "id": "98bf55a2-61a5-49fa-9477-cb53cd4f6696",
+          "resource": "https://www.facebook.com/moses.boyd.7"
+        },
+        "direction": "forward"
+      },
+      {
+        "attribute-values": {},
+        "type": "social network",
+        "type-id": "99429741-f3f6-484b-84f8-23af51991770",
+        "direction": "forward",
+        "url": {
+          "id": "5e76a89b-e4da-4a89-bcc3-b887753c5c80",
+          "resource": "https://www.instagram.com/mosesboydexodus/"
+        },
+        "target-credit": "",
+        "source-credit": "",
+        "end": null,
+        "ended": false,
+        "target-type": "url",
+        "attribute-ids": {},
+        "begin": null,
+        "attributes": []
+      },
+      {
+        "target-credit": "",
+        "attribute-values": {},
+        "type": "songkick",
+        "type-id": "aac9c4bc-a5b9-30b8-9839-e3ac314c6e58",
+        "url": {
+          "resource": "https://www.songkick.com/artists/8657499",
+          "id": "05dab040-f6ed-4408-96c6-1edd5d844016"
+        },
+        "direction": "forward",
+        "target-type": "url",
+        "ended": false,
+        "attribute-ids": {},
+        "begin": null,
+        "attributes": [],
+        "source-credit": "",
+        "end": null
+      },
+      {
+        "type": "soundcloud",
+        "attribute-values": {},
+        "type-id": "89e4a949-0976-440d-bda1-5f772c1e5710",
+        "direction": "forward",
+        "url": {
+          "id": "fb39beeb-085d-4524-af13-703996b9571f",
+          "resource": "https://soundcloud.com/mosesboyd"
+        },
+        "target-credit": "",
+        "source-credit": "",
+        "end": null,
+        "ended": false,
+        "target-type": "url",
+        "attribute-ids": {},
+        "begin": null,
+        "attributes": []
+      },
+      {
+        "attribute-values": {},
+        "type": "wikidata",
+        "type-id": "689870a4-a1e4-4912-b17f-7b2664215698",
+        "url": {
+          "resource": "https://www.wikidata.org/wiki/Q88640939",
+          "id": "be138b3d-0ac0-4c84-98a0-ce7bbd4b1a60"
+        },
+        "direction": "forward",
+        "target-credit": "",
+        "source-credit": "",
+        "end": null,
+        "ended": false,
+        "target-type": "url",
+        "attribute-ids": {},
+        "begin": null,
+        "attributes": []
+      },
+      {
+        "target-credit": "",
+        "direction": "forward",
+        "url": {
+          "resource": "https://www.youtube.com/channel/UC3GeIZz4FJYQv7lR24-PiZw",
+          "id": "64a614b2-c9b7-42eb-9e2e-0e7e814a9fd7"
+        },
+        "type": "youtube",
+        "attribute-values": {},
+        "type-id": "6a540e5b-58c6-4192-b6ba-dbc71ec8fcf0",
+        "begin": null,
+        "attributes": [],
+        "target-type": "url",
+        "ended": false,
+        "attribute-ids": {},
+        "end": null,
+        "source-credit": ""
+      }
+    ],
+    "isnis": [
+      "000000046609437X"
+    ],
+    "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+    "type": "Person",
+    "life-span": {
+      "ended": false,
+      "begin": "1991-04-30",
+      "end": null
+    },
+    "disambiguation": "",
+    "country": "GB",
+    "begin-area": {
+      "type-id": null,
+      "id": "f03d09b3-39dc-4083-afd6-159e3f0d462f",
+      "type": null,
+      "disambiguation": "Greater London",
+      "name": "London",
+      "sort-name": "London"
+    },
+    "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9"
+  }
+}

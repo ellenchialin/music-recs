@@ -69,8 +69,8 @@ export const RATE_LIMITS = {
   // Starting a round fetches recommendations and control songs; rating is cheap but shares the limit
   blindTest: { limit: 12, windowMs: 60_000 },
   stats: { limit: 30, windowMs: 60_000 },
-  // Counted per artist, not per request: one request carries a whole page (up to 10), and unknown
-  // names aren't cached, so per request one visitor could use up the site's Last.fm budget (200).
+  // Counted per artist, not per request: one request carries a whole page (up to 10), and each
+  // artist whose song isn't cached yet costs a MusicBrainz link lookup, so per request one visitor could use up the budget.
   // 60 is about six pages a minute, plus retries
   previews: { limit: 60, windowMs: 60_000 },
   // One per page of records, like recommendations; the LLM itself is capped site-wide per day
@@ -79,16 +79,21 @@ export const RATE_LIMITS = {
   describe: { limit: 6, windowMs: 60_000 },
 } satisfies Record<string, RateLimitRule>;
 
-// Throws 429 with Retry-After when over the limit. Outside Vercel, SSR's internal requests have no
-// socket address and share the "unknown" bucket; that only matters in local dev
-export async function enforceRateLimit(event: H3Event, name: keyof typeof RATE_LIMITS, cost = 1) {
+// The visitor's hashed address bucket (an IPv4 address or an IPv6 /64), never the address itself
+export function visitorKey(event: H3Event): string {
   const { RATE_LIMIT_SALT, trustProxy } = parseRateLimitEnv();
   const ip = pickClientIp({
     forwardedFor: getRequestHeader(event, "x-forwarded-for"),
     socketAddress: event.node.req.socket?.remoteAddress,
     trustProxy,
   });
-  const key = `${name}:${hashClientIp(clientBucket(ip), RATE_LIMIT_SALT)}`;
+  return hashClientIp(clientBucket(ip), RATE_LIMIT_SALT);
+}
+
+// Throws 429 with Retry-After when over the limit. Outside Vercel, SSR's internal requests have no
+// socket address and share the "unknown" bucket; that only matters in local dev
+export async function enforceRateLimit(event: H3Event, name: keyof typeof RATE_LIMITS, cost = 1) {
+  const key = `${name}:${visitorKey(event)}`;
   const result = await hitRateLimit({ db: getDb(), now: new Date() }, key, RATE_LIMITS[name], cost);
   if (!result.allowed) {
     setResponseHeader(event, "Retry-After", result.retryAfter);

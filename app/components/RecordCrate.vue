@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { AnimatePresence, motion, type PanInfo } from "motion-v";
 import type { RecommendationCard } from "~~/shared/types/recommendations";
+import { cardId } from "~/utils/card-previews";
 import type { ReasonState } from "~/utils/reason-state";
 
 // reasonState: what the line under the title shows while /api/reasons streams: "Finding the
@@ -14,12 +15,13 @@ const props = withDefaults(
   defineProps<{ cards: CrateCard[]; canExplore?: boolean; exploring?: boolean; notice?: string }>(),
   { canExplore: true, exploring: false, notice: "" },
 );
+// Each sends the card: the page needs its MBID, and its name for the breadcrumb
 const emit = defineEmits<{
-  // Ask the page to fetch this artist's preview again after an error
-  retry: [artist: string];
+  // Ask the page to fetch this record's preview again after an error
+  retry: [card: CrateCard];
   // Ask the page to stream this level's missing reasons again, this record's first
-  "retry-reasons": [artist: string];
-  explore: [artist: string];
+  "retry-reasons": [card: CrateCard];
+  explore: [card: CrateCard];
 }>();
 
 // v-model:index so the page remembers the position when coming back from a deeper level
@@ -130,7 +132,7 @@ const appleMusicUrl = computed(() => {
       >
         <motion.div
           v-for="(card, i) in cards"
-          :key="card.artist"
+          :key="cardId(card)"
           role="group"
           aria-roledescription="slide"
           :aria-label="`${i + 1} of ${count}: ${card.artist}`"
@@ -197,7 +199,7 @@ const appleMusicUrl = computed(() => {
       <div aria-live="polite" class="w-full">
         <AnimatePresence mode="wait">
           <motion.div
-            :key="current.artist"
+            :key="cardId(current)"
             class="flex w-full flex-col items-center"
             :initial="{ opacity: 0, y: 8 }"
             :animate="{ opacity: 1, y: 0 }"
@@ -241,7 +243,7 @@ const appleMusicUrl = computed(() => {
               <p v-else-if="reason.kind === 'failed'" class="flex min-w-0 items-center gap-1.5 text-ink/70">
                 <span class="truncate">{{ reason.why === "timeout" ? "Taking too long" : "Couldn't find the words" }}</span>
                 <span aria-hidden="true">·</span>
-                <button type="button" class="shrink-0 font-bold text-ink underline underline-offset-4" @click="emit('retry-reasons', current.artist)">Retry</button>
+                <button type="button" class="shrink-0 font-bold text-ink underline underline-offset-4" @click="emit('retry-reasons', current)">Retry</button>
               </p>
               <span v-else class="min-w-0 truncate text-ink/70">{{ sourcesText }}<template v-if="fallbackNote === 'limit'"> · AI's resting today</template></span>
 
@@ -324,7 +326,7 @@ const appleMusicUrl = computed(() => {
 
         <p v-else class="flex min-w-0 items-center gap-2 text-sm sm:text-base">
           <span class="truncate text-ink/70">Preview failed to load</span>
-          <button type="button" class="shrink-0 font-bold underline underline-offset-4" @click="emit('retry', current.artist)">Retry</button>
+          <button type="button" class="shrink-0 font-bold underline underline-offset-4" @click="emit('retry', current)">Retry</button>
         </p>
 
         <button
@@ -348,7 +350,7 @@ const appleMusicUrl = computed(() => {
           :disabled="exploring"
           :aria-busy="exploring"
           class="font-bold underline underline-offset-4 disabled:no-underline disabled:opacity-40"
-          @click="emit('explore', current.artist)"
+          @click="emit('explore', current)"
         >
           {{ exploring ? "Finding more…" : "Explore from here →" }}
         </button>

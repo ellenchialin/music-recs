@@ -1,86 +1,130 @@
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../db/client";
-import { LastfmError, type LastfmClient } from "../lastfm/client";
-import { normalizeArtistName } from "../../shared/utils/normalize-artist-name";
+import type { ListenbrainzClient } from "../listenbrainz/client";
+import type { MusicbrainzClient } from "../musicbrainz/client";
+import type { MusicbrainzArtist } from "../musicbrainz/schemas";
 import { runTasteTool } from "./taste-tools";
 
 const db = getDb();
 const now = new Date("2026-11-18T12:00:00Z");
 
+// Readable fake MBIDs: id(1) = 00000000-0000-4000-8000-000000000001
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const TAME = id(1);
+const artist = (n: number, name: string, tags: string[] = [], disambiguation: string | null = null): MusicbrainzArtist => ({
+  mbid: id(n),
+  name,
+  disambiguation,
+  score: 100,
+  tags,
+});
+
 // Tame Impala with tags and three similar artists; a "jazz" chart; search finds Tame Impala.
 // Counts calls, to show lookups go through the cache
-const calls = { getInfo: 0, getSimilar: 0 };
-const lastfm: Pick<LastfmClient, "getInfo" | "getSimilar" | "searchArtists" | "getTagTopArtists"> = {
-  getInfo: async (name) => {
-    calls.getInfo++;
-    if (normalizeArtistName(name) !== "tame impala") throw new LastfmError("The artist you supplied could not be found", 200, 6);
-    return { name: "Tame Impala", mbid: null, listeners: 8_500_000, tags: ["psychedelic", "dreamy", "indie", "rock", "australian", "pop", "synth"] };
+const tame = artist(1, "Tame Impala", ["psychedelic", "dreamy", "indie", "rock", "australian", "pop", "synth"], "Australian psychedelic band");
+const calls = { getArtists: 0, getSimilar: 0 };
+const musicbrainz: Pick<MusicbrainzClient, "searchArtists" | "getArtists" | "searchByTag"> = {
+  searchArtists: async (q) => (q.toLowerCase().includes("tame") ? [tame] : []),
+  getArtists: async (mbids) => {
+    calls.getArtists++;
+    return new Map(mbids.includes(TAME) ? [[TAME, tame]] : []);
   },
+  searchByTag: async () => [artist(5, "Kamasi Washington", ["jazz"]), artist(6, "Nubya Garcia", ["jazz"])],
+};
+const listenbrainz: Pick<ListenbrainzClient, "getSimilar" | "getPopularity"> = {
   getSimilar: async () => {
     calls.getSimilar++;
-    return [
-      { name: "Pond", mbid: null, match: 1 },
-      { name: "MGMT", mbid: null, match: 0.8 },
-      { name: "GUM", mbid: null, match: 0.6 },
-    ];
+    return new Map([
+      [
+        TAME,
+        [
+          { mbid: id(2), name: "Pond", disambiguation: null, score: 100 },
+          { mbid: id(3), name: "MGMT", disambiguation: null, score: 80 },
+          { mbid: id(4), name: "GUM", disambiguation: "Jay Watson", score: 60 },
+        ],
+      ],
+    ]);
   },
-  searchArtists: async (q) => (q.toLowerCase().includes("tame") ? [{ name: "Tame Impala", mbid: null, listeners: 8_500_000 }] : []),
-  getTagTopArtists: async () => [
-    { name: "Kamasi Washington", mbid: null },
-    { name: "Nubya Garcia", mbid: null },
-  ],
+  getPopularity: async (mbids) => new Map(mbids.filter((m) => m === TAME).map((m) => [m, { listeners: 8_500_000, listens: 1 }])),
 };
-const deps = { db, lastfm, now };
+const deps = { db, musicbrainz, listenbrainz, now };
 
 beforeEach(async () => {
-  await db.execute(sql`truncate artists, tag_charts restart identity cascade`);
-  calls.getInfo = 0;
+  await db.execute(sql`truncate mb_artists, mb_tag_charts cascade`);
+  calls.getArtists = 0;
   calls.getSimilar = 0;
 });
 
 describe("runTasteTool", () => {
-  it("searches artists by name", async () => {
+  // The disambiguation tells same-name artists apart; the mbid is what the other tools take
+  it("searches artists by name, with their MBIDs", async () => {
     const out = await runTasteTool(deps, "search_artists", { query: "tame imp" });
 
-    expect(out.result).toEqual({ artists: [{ name: "Tame Impala", listeners: 8_500_000 }] });
+    expect(out.result).toEqual({
+      artists: [{ name: "Tame Impala", mbid: TAME, disambiguation: "Australian psychedelic band", listeners: 8_500_000 }],
+    });
     expect(out.summary).toBe("1 found");
-    expect(out.names).toEqual(["Tame Impala"]);
+    expect(out.artists).toEqual([{ mbid: TAME, name: "Tame Impala" }]);
   });
 
-  it("looks up an artist's tags and listeners, through the cache", async () => {
-    const out = await runTasteTool(deps, "get_artist", { name: "tame impala" });
-    await runTasteTool(deps, "get_artist", { name: "Tame Impala" });
+  it("looks up an artist's tags and listeners by MBID, through the cache", async () => {
+    const out = await runTasteTool(deps, "get_artist", { mbid: TAME, name: "Tame Impala" });
+    await runTasteTool(deps, "get_artist", { mbid: TAME.toUpperCase(), name: "Tame Impala" });
 
-    expect(out.result).toEqual({ name: "Tame Impala", listeners: 8_500_000, tags: ["psychedelic", "dreamy", "indie", "rock", "australian", "pop"] });
+    expect(out.result).toEqual({
+      name: "Tame Impala",
+      mbid: TAME,
+      disambiguation: "Australian psychedelic band",
+      listeners: 8_500_000,
+      tags: ["psychedelic", "dreamy", "indie", "rock", "australian", "pop"],
+    });
     expect(out.summary).toBe("psychedelic, dreamy, indie · 8.5M listeners");
-    expect(out.names).toEqual(["Tame Impala"]);
-    expect(calls.getInfo).toBe(1);
+    expect(out.artists).toEqual([{ mbid: TAME, name: "Tame Impala" }]);
+    expect(calls.getArtists).toBe(1);
   });
 
-  // A wrong name is an answer the model can act on, not a failed step
-  it("says when Last.fm doesn't know an artist", async () => {
-    const out = await runTasteTool(deps, "get_artist", { name: "Nobody Here" });
+  // A wrong MBID is an answer the model can act on, not a failed step
+  it("says when MusicBrainz doesn't know an MBID, or it isn't one", async () => {
+    for (const mbid of [id(99), "tame-impala"]) {
+      const out = await runTasteTool(deps, "get_artist", { mbid, name: "Nobody Here" });
 
-    expect(out.result).toEqual({ error: "No artist called Nobody Here on Last.fm" });
-    expect(out.summary).toBe("Not found");
-    expect(out.names).toEqual([]);
+      expect(out.result).toEqual({ error: `No artist with mbid ${mbid}. Use an mbid a lookup returned.` });
+      expect(out.summary).toBe("Not found");
+      expect(out.artists).toEqual([]);
+    }
   });
 
   it("finds similar artists, most similar first", async () => {
-    const out = await runTasteTool(deps, "get_similar_artists", { name: "Tame Impala" });
+    const out = await runTasteTool(deps, "get_similar_artists", { mbid: TAME, name: "Tame Impala" });
 
-    expect(out.result).toEqual({ artist: "Tame Impala", similar: ["Pond", "MGMT", "GUM"] });
+    expect(out.result).toEqual({
+      artist: { name: "Tame Impala", mbid: TAME },
+      similar: [
+        { name: "Pond", mbid: id(2) },
+        { name: "MGMT", mbid: id(3) },
+        { name: "GUM", mbid: id(4), disambiguation: "Jay Watson" },
+      ],
+    });
     expect(out.summary).toBe("3 found");
-    expect(out.names).toEqual(["Tame Impala", "Pond", "MGMT", "GUM"]);
+    expect(out.artists.map((a) => a.name)).toEqual(["Tame Impala", "Pond", "MGMT", "GUM"]);
   });
 
-  it("finds a tag's top artists", async () => {
+  it("finds a genre's top artists", async () => {
     const out = await runTasteTool(deps, "get_top_artists_for_tag", { tag: "jazz" });
 
-    expect(out.result).toEqual({ tag: "jazz", artists: ["Kamasi Washington", "Nubya Garcia"] });
+    expect(out.result).toEqual({
+      tag: "jazz",
+      artists: [
+        { name: "Kamasi Washington", mbid: id(5) },
+        { name: "Nubya Garcia", mbid: id(6) },
+      ],
+    });
     expect(out.summary).toBe("2 found");
-    expect(out.names).toEqual(["Kamasi Washington", "Nubya Garcia"]);
+    expect(out.artists).toEqual([
+      { mbid: id(5), name: "Kamasi Washington" },
+      { mbid: id(6), name: "Nubya Garcia" },
+    ]);
   });
 
   it("refuses a tool it doesn't have, or input without what it needs", async () => {
