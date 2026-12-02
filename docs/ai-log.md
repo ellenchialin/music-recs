@@ -766,3 +766,11 @@ The server-side search cache lives in each Vercel instance's memory, so it rarel
 | 4 | K2: inline `tagsOrNone` | Rejected | Keep | Decided in the phase 4 review, and the P1 fix keeps the tag fetch as its own step |
 | 5 | Unproven: one cached-song query per card, `getListeners` in sequence, bundle and headers not checked; one flaky blind-test db run | Rejected | — | Not measured or not reproduced (the flaky run passed 5 reruns; reviewers shared `music_test`) |
 
+## 2026-12-02 · Replacing Last.fm, phase 8: deploy
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Another whole-branch review before shipping | Not needed: phases 1–7 each went through `/review-panel` | Adopted | Full checks passed again on 003f7fa (598 tests, 5 E2E) |
+| 2 | How the branch reaches `main` | Fast-forward push, as before, or a PR so CI runs on GitHub first | PR (my pick): ellenchialin/music-recs#1, merged as 5e3c756 | I ran migrations 0008–0012 on Neon by hand just before |
+| 3 | The first smoke run after the deploy failed on desktop: whole flow 10.76 s (poor > 10 s), records → first preview 2.33 s | It ran on empty `mb_*` tables, so every lookup was cold; rerun to tell a cold start from a slow site | Reran it (workflow_dispatch): passed on both, first preview 0.01–0.03 s, whole flow 5.07 s desktop and 7.07 s phone (needs improvement, not poor) | Only the first visitor after a deploy with empty tables pays the cold path. That cold path is P1 from the phase 7 review (tags before the link lookups), still a follow-up |
+
