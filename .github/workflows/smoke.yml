@@ -2,7 +2,8 @@ name: Smoke test
 
 # Times the main flow on the live site against per-phase budgets, with real MusicBrainz, ListenBrainz and iTunes behind it.
 # After each production deploy (Vercel reports it as a commit status, not a GitHub deployment) and
-# once a week for outside changes (MusicBrainz, ListenBrainz, iTunes, Neon). Not on push: that would test the old deploy
+# once a week for outside changes (MusicBrainz, ListenBrainz, iTunes, Neon); the weekly run fails on a broken
+# flow but only reports budgets. Not on push: that would test the old deploy
 on:
   status:
   schedule:
@@ -34,8 +35,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps --no-shell chromium
       - run: pnpm test:smoke
+        env:
+          # The weekly run reports budgets without failing on them (see checkBudgets); deploys still fail
+          SMOKE_REPORT_ONLY: ${{ github.event_name == 'schedule' && '1' || '' }}
+      # The weekly run keeps its trace too, so a slow phase can still be read through Server-Timing
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: failure() || github.event_name == 'schedule'
         with:
           name: smoke-report
           path: playwright-report/

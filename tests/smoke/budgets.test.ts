@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rate, reportTable, type Measured } from "./budgets";
+import { checkBudgets, rate, reportTable, type Measured } from "./budgets";
 
 describe("rate", () => {
   const budget = { good: 2500, poor: 4000 };
@@ -41,5 +41,31 @@ describe("reportTable", () => {
       "| Click response (INP) | not measured | ≤ 0.2 s | > 0.5 s | ❌ poor |",
       "",
     ]);
+  });
+});
+
+describe("checkBudgets", () => {
+  const results: Measured[] = [
+    { phase: "Home page LCP", ms: 812, budget: { good: 2500, poor: 4000 } },
+    { phase: "Records → first preview ready", ms: 2850, budget: { good: 1000, poor: 2500 } },
+    { phase: "Whole flow", ms: 12_490, budget: { good: 5000, poor: 10_000 } },
+  ];
+
+  it("fails the phases over their poor threshold when budgets are enforced", () => {
+    expect(checkBudgets(results, { reportOnly: false })).toEqual({
+      failing: ["Records → first preview ready", "Whole flow"],
+      warning: null,
+    });
+  });
+
+  it("on a report-only run fails nothing and warns with the phases over budget", () => {
+    expect(checkBudgets(results, { reportOnly: true })).toEqual({
+      failing: [],
+      warning: "Over the poor threshold (report only): Records → first preview ready, Whole flow",
+    });
+  });
+
+  it("on a report-only run within budget has nothing to warn about", () => {
+    expect(checkBudgets(results.slice(0, 1), { reportOnly: true })).toEqual({ failing: [], warning: null });
   });
 });

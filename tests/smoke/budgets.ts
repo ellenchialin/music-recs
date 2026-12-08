@@ -42,3 +42,15 @@ export function reportTable(title: string, results: Measured[]): string {
   });
   return [`### ${title}`, "", "| Phase | Measured | Good | Poor | Verdict |", "|---|---:|---:|---:|---|", ...rows, ""].join("\n");
 }
+
+// The weekly run only reports: it often lands on an uncached artist and a busy MusicBrainz, and a
+// red run nobody has to act on is noise. Runs after a deploy still fail, since that's when a
+// change made the site slower. A broken flow (a timeout, a missing record) fails either way
+export function checkBudgets(results: Measured[], { reportOnly }: { reportOnly: boolean }) {
+  const poor = results.filter((r) => rate(r.ms, r.budget) === "poor").map((r) => r.phase);
+  if (!reportOnly) return { failing: poor, warning: null };
+  return {
+    failing: [],
+    warning: poor.length ? `Over the poor threshold (report only): ${poor.join(", ")}` : null,
+  };
+}

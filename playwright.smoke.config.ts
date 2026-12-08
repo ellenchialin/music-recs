@@ -12,7 +12,8 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: process.env.SMOKE_URL ?? "https://musicrecs.ellenchen.dev",
-    trace: "retain-on-failure",
+    // The weekly run passes even when slow (report only), so it keeps every trace
+    trace: process.env.SMOKE_REPORT_ONLY === "1" ? "on" : "retain-on-failure",
   },
   // Chrome for Testing plays the AAC previews; see playwright.config.ts for the channel. Mobile is
   // throttled in the test itself (network and CPU need a CDP session)

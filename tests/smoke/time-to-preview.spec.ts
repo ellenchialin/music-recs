@@ -1,7 +1,7 @@
 import { appendFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { addArtist, recordPreviewProgress } from "../helpers/browser";
-import { BUDGETS, rate, reportTable, type Measured } from "./budgets";
+import { BUDGETS, checkBudgets, reportTable, type Measured } from "./budgets";
 
 // One artist per day, in turn. With more artists than the cache's 30 days (and 31 days apart from
 // 7, so weekly runs still cycle through all of them), the first run of a day (desktop) usually finds
@@ -117,8 +117,13 @@ test(`the main flow stays within its performance budgets (${artist})`, async ({ 
   ];
   report(reportTable(`${testInfo.project.name}: ${artist}`, results));
 
-  const poor = results.filter((r) => rate(r.ms, r.budget) === "poor").map((r) => r.phase);
-  expect(poor, "phases over their poor threshold").toEqual([]);
+  const { failing, warning } = checkBudgets(results, { reportOnly: process.env.SMOKE_REPORT_ONLY === "1" });
+  if (warning) {
+    report(`> ${warning}\n`);
+    // A workflow command: GitHub shows it as a yellow warning on the run
+    console.log(`::warning title=Performance budget (${testInfo.project.name})::${artist}. ${warning}`);
+  }
+  expect(failing, "phases over their poor threshold").toEqual([]);
 });
 
 function report(markdown: string) {
