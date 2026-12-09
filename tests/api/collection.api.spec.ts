@@ -121,6 +121,23 @@ test("another visitor neither sees nor removes my songs", async ({ request, play
   expect(await songIds(await request.get("/api/collection"))).toEqual([artists[0]!.itunesId]);
 });
 
+test("a forged cookie can't plant songs that cookieless visitors see or change (review S1)", async ({ request, playwright, baseURL }) => {
+  // The nil UUID is a valid UUID, so it passes as a visitor ID. Once it stood for "no visitor"
+  const forged = { cookie: "visitor_id=00000000-0000-0000-0000-000000000000" };
+  const stranger = await playwright.request.newContext({ baseURL });
+
+  try {
+    expect((await save(request, artists[0]!.mbid, forged)).status()).toBe(200);
+
+    expect((await (await stranger.get("/api/collection")).json()).songs).toEqual([]);
+    await unsave(stranger, artists[0]!.mbid);
+    expect(await songIds(await request.get("/api/collection", { headers: forged }))).toEqual([artists[0]!.itunesId]);
+  } finally {
+    await stranger.dispose();
+    await sql`delete from visitors where id = '00000000-0000-0000-0000-000000000000'`;
+  }
+});
+
 test("a write from another site answers 403 and saves nothing (CSRF)", async ({ request }) => {
   const res = await save(request, artists[0]!.mbid, { origin: "https://evil.example" });
 

@@ -888,3 +888,14 @@ Junior full-stack listings ask for NestJS/Express with a layered API and OpenAPI
 | 2 | What the URL names | The artist's MBID, for both: a card has no iTunes ID. One song per artist per collection, as a constraint (migration 0015). Saving an artist whose cached song changed keeps the first song | Adopted | Unsave by iTunes ID was impossible from a card; one song per artist keeps the button's state unambiguous |
 | 3 | Reordering (built in 2b/2c) | Remove the route, `reorderSongs` and `InvalidOrderError`: no UI offers it (supersedes the reorder rows of 2026-12-09 limits and Part 2b) | Removed (my call) | Unused write code is maintenance and attack surface; songs stay in the order they were saved |
 | 4 | Fast save/unsave clicks | The page sends a card's next request only after the previous one answers | Part 7 | Requests can arrive out of order; the server applies them as they arrive |
+
+## 2026-12-09 · Review of the backend work so far (ffc2769..HEAD)
+
+/review-panel with security-abuse, performance and abstraction-skeptic; the judge reran the evidence.
+
+| # | Finding | Ruling | What happened |
+|---|---|---|---|
+| S1 | The collection routes used the nil UUID as "no visitor", but a client can send it as its cookie: songs saved under it showed to every cookieless visitor, who could also remove them | Must fix | Fixed: no cookie → an empty answer without a query, and no stand-in ID anywhere. The attack is an integration test (red before, green after) |
+| P1 | Saving takes about 10 sequential statements, removing 7, reading 3 | Follow-up | Measure once the Save button exists (Part 7); batch only if it feels slow |
+| K2 | `rewrite()` has one caller after reordering was removed | Follow-up | With P1, which rewrites the same function |
+| K1 | Fold Nest's `HealthService` into its controller | Rejected | The worker's controller/service split is the template on purpose (this log, 2026-12-09) |

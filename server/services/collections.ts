@@ -51,7 +51,7 @@ const songColumns = {
 // Read-only: a visitor who never saved gets an empty list, and no rows are created
 export async function getCollection({ db }: Pick<Deps, "db">, { visitorId }: { visitorId: string }): Promise<Collection> {
   const [found] = await db.select({ id: collections.id, name: collections.name }).from(collections).where(eq(collections.visitorId, visitorId));
-  if (!found) return empty();
+  if (!found) return emptyCollection();
   return { name: found.name, songs: await songsOf(db, found.id), limit: COLLECTION_LIMIT };
 }
 
@@ -80,7 +80,7 @@ export async function saveSong(deps: Deps, { visitorId, artistMbid }: { visitorI
 export async function removeSong(deps: Deps, { visitorId, artistMbid }: { visitorId: string; artistMbid: string }): Promise<Collection> {
   return deps.db.transaction(async (tx) => {
     const collection = await lockCollection(tx, visitorId);
-    if (!collection) return empty();
+    if (!collection) return emptyCollection();
     const songs = await songsOf(tx, collection.id);
     if (!songs.some((s) => s.artistMbid === artistMbid)) return { name: collection.name, songs, limit: COLLECTION_LIMIT };
 
@@ -133,6 +133,7 @@ async function touch(tx: Tx, collectionId: string, now: Date) {
   await tx.update(collections).set({ updatedAt: now }).where(eq(collections.id, collectionId));
 }
 
-function empty(): Collection {
+// What a visitor without a collection sees, cookie or not
+export function emptyCollection(): Collection {
   return { name: DEFAULT_NAME, songs: [], limit: COLLECTION_LIMIT };
 }

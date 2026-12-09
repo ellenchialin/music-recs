@@ -674,7 +674,9 @@ Every write answers with the whole collection, so the page can show the server's
 | 422 | Well-formed, but the artist has no cached song | Hide the Save button for that card |
 | 429 | Over the rate limit | Wait for `Retry-After` |
 
-**No cookie, no writes needed.** Reading without a cookie answers an empty list and doesn't create one: a visitor who never saves gets no cookie and no row. Unsaves without a cookie use the nil UUID (`00000000-…`), which no visitor can have, so the service finds nothing and changes nothing.
+**No cookie, no query.** A read or an unsave without a cookie answers an empty list straight away: a visitor who never saves gets no cookie and no row.
+
+An earlier version passed a stand-in ID instead, the nil UUID `00000000-…`, reasoning that no visitor could have it because real IDs are random. The review (S1) broke that: a cookie is whatever the client sends, and the nil UUID is a valid UUID. An attacker saved songs with `visitor_id=00000000-…`, and every first-time visitor then saw them, and could remove them. **A sentinel must be a value the client can't send.** Better still, have no sentinel: "no visitor" is its own branch in the code, not a special ID in the data. The integration test `a forged cookie can't plant songs…` replays the attack.
 
 **See it**: run `pnpm test:api` (it builds first). By hand, run `pnpm dev`, then:
 
