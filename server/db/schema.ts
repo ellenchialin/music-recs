@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { POPULARITY_SETTINGS } from "../../shared/types/popularity";
-import { bigint, boolean, check, index, integer, pgTable, primaryKey, real, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, index, integer, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
@@ -154,4 +154,53 @@ export const reasonCache = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.seedKey, t.artistNorm, t.promptVersion] })],
+);
+
+// A visitor's named lists of saved songs. Owned by the anonymous visitor, like blind tests.
+// The unique index on (visitor_id, lower(name)) does two jobs: "Late night" and "late night" can't
+// both exist, and its leading visitor_id column serves "this visitor's collections" and the FK's
+// cascade delete, so no separate visitor_id index is needed
+export const collections = pgTable(
+  "collections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    visitorId: uuid("visitor_id")
+      .notNull()
+      .references(() => visitors.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("collections_visitor_name").on(t.visitorId, sql`lower(${t.name})`),
+    check("collections_name_length", sql`char_length(${t.name}) between 1 and 60`),
+  ],
+);
+
+// A saved song, copied from mb_artist_songs when saved: the server looks it up by the artist's
+// MBID instead of trusting a title or URL from the client, and the copy stays put when that cache
+// refreshes. No FK to mb_artists for the same reason: cache rows may be deleted, saved songs may not.
+// The primary key (collection_id, itunes_id) is the "no duplicates" rule and, through its leading
+// column, the index for the FK and for loading one collection
+export const collectionItems = pgTable(
+  "collection_items",
+  {
+    collectionId: uuid("collection_id")
+      .notNull()
+      .references(() => collections.id, { onDelete: "cascade" }),
+    itunesId: bigint("itunes_id", { mode: "number" }).notNull(),
+    artistMbid: uuid("artist_mbid").notNull(),
+    artist: text("artist").notNull(),
+    title: text("title").notNull(),
+    previewUrl: text("preview_url"),
+    artworkUrl: text("artwork_url"),
+    // 0-based order within the collection
+    position: integer("position").notNull(),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collectionId, t.itunesId] }),
+    unique("collection_items_position").on(t.collectionId, t.position),
+    check("collection_items_position_non_negative", sql`${t.position} >= 0`),
+  ],
 );

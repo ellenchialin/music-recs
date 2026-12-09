@@ -1,0 +1,118 @@
+import { randomUUID } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
+import { getDb } from "./client";
+import { collectionItems, collections, visitors } from "./schema";
+
+const db = getDb();
+
+// Postgres error codes, which drizzle keeps on the wrapped error's cause
+const UNIQUE_VIOLATION = { cause: { code: "23505" } };
+const CHECK_VIOLATION = { cause: { code: "23514" } };
+
+beforeEach(async () => {
+  await db.execute(sql`truncate visitors cascade`);
+});
+
+async function visitor() {
+  const id = randomUUID();
+  await db.insert(visitors).values({ id });
+  return id;
+}
+
+async function collection(visitorId: string, name = "Late night") {
+  const [row] = await db.insert(collections).values({ visitorId, name }).returning();
+  return row!;
+}
+
+function item(collectionId: string, itunesId: number, position: number) {
+  return {
+    collectionId,
+    itunesId,
+    position,
+    artistMbid: randomUUID(),
+    artist: "Kokoroko",
+    title: "Abusey Junction",
+    previewUrl: "https://audio-ssl.itunes.apple.com/preview.m4a",
+    artworkUrl: null,
+  };
+}
+
+describe("collections", () => {
+  it("gets its id and timestamps from the database", async () => {
+    const row = await collection(await visitor());
+
+    expect(row.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(row.createdAt).toBeInstanceOf(Date);
+    expect(row.updatedAt).toBeInstanceOf(Date);
+  });
+
+  it("refuses a second collection with the same name for one visitor, ignoring case", async () => {
+    const v = await visitor();
+    await collection(v, "Late night");
+
+    await expect(collection(v, "LATE NIGHT")).rejects.toMatchObject(UNIQUE_VIOLATION);
+  });
+
+  it("lets two visitors use the same name", async () => {
+    await collection(await visitor(), "Late night");
+
+    await expect(collection(await visitor(), "Late night")).resolves.toBeDefined();
+  });
+
+  it.each([
+    ["empty", ""],
+    ["longer than 60 characters", "x".repeat(61)],
+  ])("refuses a name that is %s", async (_, name) => {
+    await expect(collection(await visitor(), name)).rejects.toMatchObject(CHECK_VIOLATION);
+  });
+
+  it("goes away with its visitor, items included", async () => {
+    const v = await visitor();
+    const c = await collection(v);
+    await db.insert(collectionItems).values(item(c.id, 1, 0));
+
+    await db.delete(visitors).where(eq(visitors.id, v));
+
+    expect(await db.select().from(collections)).toEqual([]);
+    expect(await db.select().from(collectionItems)).toEqual([]);
+  });
+});
+
+describe("collection_items", () => {
+  it("refuses the same song twice in one collection", async () => {
+    const c = await collection(await visitor());
+    await db.insert(collectionItems).values(item(c.id, 1440833098, 0));
+
+    await expect(db.insert(collectionItems).values(item(c.id, 1440833098, 1))).rejects.toMatchObject(UNIQUE_VIOLATION);
+  });
+
+  it("allows the same song in two collections", async () => {
+    const v = await visitor();
+    const a = await collection(v, "A");
+    const b = await collection(v, "B");
+    await db.insert(collectionItems).values(item(a.id, 1440833098, 0));
+
+    await expect(db.insert(collectionItems).values(item(b.id, 1440833098, 0))).resolves.toBeDefined();
+  });
+
+  it("refuses two songs at the same position, so the order is never ambiguous", async () => {
+    const c = await collection(await visitor());
+    await db.insert(collectionItems).values(item(c.id, 1, 0));
+
+    await expect(db.insert(collectionItems).values(item(c.id, 2, 0))).rejects.toMatchObject(UNIQUE_VIOLATION);
+  });
+
+  it("refuses a negative position", async () => {
+    const c = await collection(await visitor());
+
+    await expect(db.insert(collectionItems).values(item(c.id, 1, -1))).rejects.toMatchObject(CHECK_VIOLATION);
+  });
+
+  it("gets added_at from the database", async () => {
+    const c = await collection(await visitor());
+    const [row] = await db.insert(collectionItems).values(item(c.id, 1, 0)).returning();
+
+    expect(row?.addedAt).toBeInstanceOf(Date);
+  });
+});

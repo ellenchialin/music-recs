@@ -92,6 +92,13 @@
       "when": 1796210117139,
       "tag": "0012_drop_lastfm_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796804154918,
+      "tag": "0013_collections",
+      "breakpoints": true
     }
   ]
 }
