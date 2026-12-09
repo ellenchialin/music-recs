@@ -25,6 +25,7 @@ Run `nvm use` first (Node 24; Nuxt doesn't support Homebrew's Node 25).
 | `pnpm --filter @music-recs/api typecheck` | `tsc` for `api/` (root `pnpm typecheck` doesn't cover it) |
 | `pnpm db:up` / `pnpm db:down` | Local Postgres 17 (Docker, port 5434; dev DB `music`, test DB `music_test`) |
 | `pnpm db:generate` / `pnpm db:migrate` | Generate / apply migrations with drizzle-kit (schema in `server/db/schema.ts`) |
+| `pnpm db:explain-collections` | Seed `music_bench` (1M saved songs) and print each collections query's `EXPLAIN ANALYZE` with and without its index |
 | `pnpm db:studio` | Drizzle Studio for browsing tables |
 | `pnpm db:sandbox` | psql into `music_test` |
 | `pnpm record:itunes` | Re-record `server/itunes/fixtures/` from the real iTunes Search API (no key needed) |

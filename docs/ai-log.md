@@ -840,3 +840,13 @@ Junior full-stack listings ask for NestJS/Express with a layered API and OpenAPI
 | 3 | SQL vs NoSQL | Redis (cache, leaderboard, queue) rather than Mongo or both | Redis | The data is relational and needs transactions, so Mongo would be a feature looking for a problem |
 | 4 | What Nest does | First plan: Collections CRUD in Nest. Revised after Part 1: that duplicated Nitro's cookie, CSRF, rate limits, env parsing and deployment, and "why two backends?" would have no answer. Split by runtime instead: Nest is a long-running worker for what serverless can't do (a queue that calls MusicBrainz at 1 request a second, cache warming, stale refreshes, trending); Nitro stays the only public API, and Collections go there | Nest as a worker, Collections in Nitro | Each technology answers a problem this project has: MusicBrainz calls made while a visitor waits (the cold preview path, still open since 2026-12-08), and Nitro routes checked only with curl |
 | 5 | How Nitro hands work to the worker | Nitro writes a row to Postgres; the worker polls and enqueues. Nitro never talks to Redis | Adopted | No Redis client on Vercel, and the handoff survives a Redis flush |
+
+## 2026-12-09 · Part 2a: the collections schema
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | What identifies a saved song, and where its data comes from | The client sends only the artist's MBID; the server copies title, preview, cover and iTunes ID from `mb_artist_songs`. Primary key `(collection_id, itunes_id)` instead of a separate id | Adopted | A client can't inject titles or URLs that other visitors see in trending; the primary key is also the duplicate rule and the FK's index |
+| 2 | FK from saved songs to `mb_artists` | None: saved songs are a copy | Adopted | Cache rows may be refreshed or deleted; a visitor's saved songs may not |
+| 3 | Indexes | No index beyond the unique ones: each FK and each query is served by a unique index's leading column. Measured on 1M songs (concepts.md §24): 0.06 vs 4.8 ms, 0.15 vs 31.7 ms, cascade 0.13 vs 4.3 ms | Adopted | Every index slows writes; at most 50 collections per visitor make the remaining Sort trivial |
+| 4 | Index `blind_tests (visitor_id)` (seen missing while exploring) | Not now: the app never deletes visitors and every query uses the primary key | Adopted | Add it with a "delete my data" route |
+| 5 | Reordering with a unique `(collection_id, position)` | drizzle can't declare a deferrable constraint, so reordering moves positions out of the way first (+1000, safe with at most 500 songs), then sets the new ones, in one transaction | To build in Part 2b | Keeps the constraint without hand-editing a migration |

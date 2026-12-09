@@ -543,3 +543,44 @@ Three Nest ideas carry it:
 **See it**:
 - `pnpm --filter @music-recs/api dev`, then open http://localhost:3001/docs and try `GET /v1/health`.
 - `curl -i http://localhost:3001/v1/health` should answer 200. Run `pnpm db:down` and call it again: it now answers 503, and the log says why.
+
+## 24. Index design: one index per query that needs it, proven with EXPLAIN
+
+> **Frontend analogy**: an index is a `Map` you keep next to an array. `songs.find(s => s.id === id)` walks the whole array; `songsById.get(id)` jumps straight there. The `Map` costs memory and has to be updated on every push, so you build one only for lookups you actually do.
+
+Collections (migration 0013) add two tables. Every constraint is there to stop a bug, not just to describe the data:
+
+| Rule | How | Stops |
+|---|---|---|
+| A visitor can't have "Late night" and "late night" | unique index on `(visitor_id, lower(name))`, an *expression index* | Two lists that look the same in the UI |
+| A song appears once per collection | primary key `(collection_id, itunes_id)` | A double click saving it twice (the database decides, even for two requests at the same moment) |
+| No two songs share a position | unique `(collection_id, position)` | An order that depends on luck |
+| Name 1–60 characters, position ≥ 0 | `check` constraints | Bad data from any code path, not just the one route that validates |
+
+**The saved song comes from the server.** The client sends only the artist's MBID; the server copies the title, preview and cover from `mb_artist_songs`. A client that could send its own title and URL could put anything into other visitors' trending list. There is no FK to `mb_artists` because cache rows may be deleted, but saved songs must stay.
+
+**No extra indexes.** Postgres does *not* index a foreign key column by itself, and every query here filters by one. But a composite index also serves queries on its *leading* column, so:
+
+- `collections_visitor_name (visitor_id, lower(name))` also serves "this visitor's collections" and the cascade when a visitor is deleted.
+- The primary key `(collection_id, itunes_id)` and `(collection_id, position)` both serve "this collection's songs".
+
+Column order matters: an index on `(lower(name), visitor_id)` couldn't serve a lookup by `visitor_id` alone, just as a phone book sorted by last name can't find everyone named "Ellen".
+
+**Measured** on 20,000 visitors, 100,000 collections and 1,000,000 songs with `pnpm db:explain-collections`. "Without" drops the index inside a transaction that is rolled back:
+
+| Query | With the index | Without | Plan without |
+|---|---|---|---|
+| A visitor's collections, newest first | 0.06 ms | 4.8 ms | Seq Scan over 100k rows |
+| One collection's songs in order | 0.15 ms | 31.7 ms | Parallel Seq Scan over 1M rows, 2 workers |
+| Deleting a visitor: the FK cascade on `collections` | 0.13 ms | 4.3 ms | The cascade trigger scans the table |
+
+The gap grows with the table: a Seq Scan reads every row, so 10× the data is 10× slower, while an index lookup stays almost flat (a B-tree over a million rows is about three levels deep).
+
+**What wasn't added, and why**:
+- **`(visitor_id, created_at desc)`**: it would save the `Sort` step in the first query, but a visitor has at most 50 collections, and sorting 50 rows takes microseconds. Every index slows every insert and takes disk, so it has to earn its place.
+- **`blind_tests (visitor_id)`**: the cascade on visitor delete would scan `blind_tests`, but the app never deletes visitors, and every `blind_tests` query filters by its primary key. It's worth adding the day a "delete my data" route exists.
+- **The trending index** (`added_at`): it comes in Part 5, together with the query it serves, so it can be measured against that query.
+
+**Read an EXPLAIN like this**: read from the innermost node outward. `Seq Scan` reads the whole table; `Index Scan` or `Bitmap Index Scan` reads only matching entries. `actual time` is real milliseconds; `cost` is only the planner's estimate. `Trigger for constraint …` lines are the time spent by foreign keys.
+
+**See it**: run `pnpm db:explain-collections` (it creates `music_bench` and seeds it on the first run, about 10 s), then `pnpm db:studio` with `DATABASE_URL` pointed at `music_bench` to browse the rows.
