@@ -85,6 +85,13 @@ Every result is tagged with an `algo_version`.
 - Every page has Open Graph and Twitter card tags with absolute URLs and a 1200×630 image (`public/og-image.png`, source in `scripts/og-image.html`), so shared links show a title, description and picture.
 - The recommendations page names the seeds ("Records like Tame Impala + Kokoroko"); the Taste Check asks "Do these picks fit your taste?".
 
+### 7. Collection (practice feature for the backend)
+
+- Each recommendation card has one Save/Saved toggle, like follow/unfollow. Saved songs go into one list per visitor, "Saved", at most 20 songs and one per artist, in the order they were saved (no reordering yet). The limits are database constraints and may be raised later.
+- The client sends only the artist's MBID; the server copies the song (title, preview, cover, iTunes ID) from its own cache. An artist without a cached song can't be saved.
+- Saving a saved song or removing a missing one succeeds and changes nothing. Reading never creates the visitor cookie.
+- Later (backend plan Part 5): a trending list of the songs saved most this week.
+
 ## Anonymous identity and privacy
 
 - A random ID is generated on the first visit and stored in a cookie.
@@ -94,7 +101,7 @@ Every result is tagged with an `algo_version`.
 ## Cost and abuse
 
 - External data is cached in Postgres for 30 days.
-- Rate limits are stored in Postgres (Vercel is serverless, so in-memory counts are unreliable): per client per minute (10 for recommendations, 60 for autocomplete), storing only a salted hash of the IP. IPv6 clients count per /64, and `x-forwarded-for` is trusted only on Vercel. Over the limit returns 429 with `Retry-After`.
+- Rate limits are stored in Postgres (Vercel is serverless, so in-memory counts are unreliable): per client per minute (10 for recommendations, 60 for autocomplete, 60 for the collection), storing only a salted hash of the IP. IPv6 clients count per /64, and `x-forwarded-for` is trusted only on Vercel. Over the limit returns 429 with `Retry-After`.
 - Site-wide budgets per minute for external APIs (iTunes 20, MusicBrainz 60, ListenBrainz 60), each visitor at most 15 MusicBrainz requests a minute, and a 5-minute circuit breaker when iTunes answers 403/429. Over budget, a card's preview becomes a retryable error, search and recommendations answer 429, and an upstream failure becomes a 502.
 - LLM: caching, a daily site-wide limit, and a monthly spend limit in the Anthropic console.
 - External API responses keep only the fields we need and are validated with zod; preview and cover URLs must be https.
@@ -103,7 +110,7 @@ Every result is tagged with an `algo_version`.
 
 - Production responses carry a Content Security Policy, `frame-ancestors 'none'` and `X-Frame-Options: DENY` (clickjacking), `X-Content-Type-Options: nosniff`, a referrer policy, a permissions policy and HSTS.
 - No HTML from data is rendered; Vue escapes all text.
-- The blind test's POSTs use a `SameSite=Lax`, `httpOnly` visitor cookie and refuse requests whose `Origin` isn't this site (CSRF).
+- The blind test's and the collection's writes use a `SameSite=Lax`, `httpOnly` visitor cookie and refuse requests whose `Origin` isn't this site (CSRF).
 - API keys and the salt are server-only; the production client bundle is checked for them.
 
 ## Data model
@@ -118,6 +125,7 @@ Every result is tagged with an `algo_version`.
 | `rate_limits` | Per-client rate-limit counts, external API budgets and the iTunes breaker | Built |
 | `reason_cache` | Cached recommendation reasons (seed set + artist + prompt version) | Built |
 | `blind_tests`, `blind_test_items` | Each round (visitor, seeds, algorithm version, popularity setting, control genre) and its three songs (which were recommended, ratings) | Built |
+| `collections`, `collection_items` | A visitor's one list, and its songs (a copy of the cached song, position 0–19, when added) | Built |
 
 ## API (draft)
 
@@ -131,6 +139,9 @@ Every result is tagged with an `algo_version`.
 | POST | `/api/blind-tests` | Start a round |
 | POST | `/api/blind-tests/:id/ratings` | Submit ratings → reveal |
 | GET | `/api/stats` | Eval numbers |
+| GET | `/api/collection` | The visitor's list `{ name, songs, limit }`; empty without a cookie |
+| PUT | `/api/collection/songs/:artistMbid` | Save: → the list with that artist's song; 422 when there's no cached song, 409 when the list is full |
+| DELETE | `/api/collection/songs/:artistMbid` | Unsave: → the list without that artist's song |
 
 ## Eval
 

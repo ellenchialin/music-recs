@@ -4,10 +4,9 @@ import { E2E_DATABASE_URL } from "./tests/e2e/outside-world";
 const PORT = 3100;
 const BLOCK_OUTSIDE = "NODE_USE_ENV_PROXY=1 HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY=localhost,127.0.0.1";
 
-// E2E tests drive the production build, so security headers and the CSP apply as on the live site
+// E2E tests drive the production build, so security headers and the CSP apply as on the live site.
+// The api project sends plain HTTP to the same server: integration tests for routes, no browser
 export default defineConfig({
-  testDir: "tests/e2e",
-  testMatch: "**/*.spec.ts",
   globalSetup: "./tests/e2e/global-setup.ts",
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -18,7 +17,10 @@ export default defineConfig({
   },
   // channel "chromium": the full browser in new headless mode, closer to real Chrome than the
   // separate headless shell (which `--no-shell` skips downloading)
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], channel: "chromium" } }],
+  projects: [
+    { name: "chromium", testDir: "tests/e2e", testMatch: "**/*.spec.ts", use: { ...devices["Desktop Chrome"], channel: "chromium" } },
+    { name: "api", testDir: "tests/api", testMatch: "**/*.api.spec.ts" },
+  ],
   webServer: {
     // Build every run (a few seconds), so running Playwright from an editor never tests a stale build.
     // The server's own outside calls go through a proxy that refuses connections, so a cache miss

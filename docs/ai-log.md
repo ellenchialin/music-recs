@@ -869,3 +869,22 @@ Junior full-stack listings ask for NestJS/Express with a layered API and OpenAPI
 | 3 | Closing the gap after a removal | Delete and insert the collection's songs again in one transaction, copying `added_at` | Adopted | Shifting positions in place collides with the unique position row by row |
 | 4 | Creating the collection | On the first save, named "Saved"; reading never creates it | Adopted | One list per visitor, so there's nothing to name yet; GET stays safe |
 | 5 | The concurrency test that passed without the lock | Start from a collection with one song: an empty one made the second request wait on the unique `visitor_id`, which hid the missing lock | Adopted | A test is only evidence if it fails when the code is wrong |
+
+## 2026-12-09 · Part 2c: collection routes and their integration tests
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Where route integration tests run | A Playwright `api` project (plain HTTP, no browser) against the E2E build and seed, instead of `@nuxt/test-utils` in Vitest | Adopted | The build, seeded database and blocked outside world already exist; a second build inside `pnpm test` would slow every run |
+| 2 | Path shape | Singular `/api/collection` (one list per visitor, found by the cookie); `/api/collections/:id` when more lists are allowed | Adopted | No ID that the client could swap for someone else's |
+| 3 | Status for an artist with no cached song | 422, as the blind test answers for "not enough songs with previews" (2b had said 404) | Adopted | The request is valid; the data to fulfil it isn't there |
+| 4 | Rate limit | `collection`, 60 a minute per address, shared by reads and writes | Adopted | Database only, but writes feed trending later |
+| 5 | The E2E seed gave every artist's song iTunes ID `i + 1` within a lookup | One ID per artist (`artistId * 1000 + 1`) | Adopted | Saved songs are keyed by iTunes ID; repeated IDs made different songs look already saved |
+
+## 2026-12-09 · Part 2c revised: a Save/Saved toggle, no reordering
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | The UI is one Save/Saved toggle, like follow/unfollow (my call). One toggle route or two? | Two methods on one URL: `PUT` and `DELETE /api/collection/songs/:artistMbid`, as GitHub does for following and stars | Adopted | A toggle isn't idempotent: a retried save would unsave. The button knows the intended state, so it sends it |
+| 2 | What the URL names | The artist's MBID, for both: a card has no iTunes ID. One song per artist per collection, as a constraint (migration 0015). Saving an artist whose cached song changed keeps the first song | Adopted | Unsave by iTunes ID was impossible from a card; one song per artist keeps the button's state unambiguous |
+| 3 | Reordering (built in 2b/2c) | Remove the route, `reorderSongs` and `InvalidOrderError`: no UI offers it (supersedes the reorder rows of 2026-12-09 limits and Part 2b) | Removed (my call) | Unused write code is maintenance and attack surface; songs stay in the order they were saved |
+| 4 | Fast save/unsave clicks | The page sends a card's next request only after the previous one answers | Part 7 | Requests can arrive out of order; the server applies them as they arrive |

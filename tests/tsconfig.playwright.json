@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["e2e/**/*.ts", "helpers/**/*.ts", "smoke/**/*.ts", "../playwright.config.ts", "../playwright.smoke.config.ts"]
+  "include": ["e2e/**/*.ts", "api/**/*.ts", "helpers/**/*.ts", "smoke/**/*.ts", "../playwright.config.ts", "../playwright.smoke.config.ts"]
 }

@@ -138,9 +138,10 @@ const itunesId = (name: string) => {
 const itunesName = (id: number) => [...ITUNES_IDS].find(([, i]) => i === id)![0];
 const itunesV3: Pick<ItunesClient, "searchArtists" | "lookupSongs"> = {
   searchArtists: async (term) => [{ id: itunesId(term), name: term, genre: "Rock" }],
+  // Each artist's song gets its own ID, as on iTunes: saved songs are keyed by it
   lookupSongs: async (artistIds) =>
-    artistIds.map((artistId, i) => {
+    artistIds.map((artistId) => {
       const artist = itunesName(artistId);
-      return { id: i + 1, name: TITLE, artist, album: null, previewUrl: previewUrl(artist), artworkUrl: null, artistId };
+      return { id: artistId * 1000 + 1, name: TITLE, artist, album: null, previewUrl: previewUrl(artist), artworkUrl: null, artistId };
     }),
 };

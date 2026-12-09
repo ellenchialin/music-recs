@@ -548,12 +548,13 @@ Three Nest ideas carry it:
 
 > **Frontend analogy**: an index is a `Map` you keep next to an array. `songs.find(s => s.id === id)` walks the whole array; `songsById.get(id)` jumps straight there. The `Map` costs memory and has to be updated on every push, so you build one only for lookups you actually do.
 
-Collections (migrations 0013 and 0014) add two tables. It's a deliberately small practice feature: one collection per visitor, at most 20 songs. Every constraint is there to stop a bug, not just to describe the data:
+Collections (migrations 0013–0015) add two tables. It's a deliberately small practice feature: one collection per visitor, at most 20 songs. Every constraint is there to stop a bug, not just to describe the data:
 
 | Rule | How | Stops |
 |---|---|---|
 | One collection per visitor | unique `(visitor_id)` | Two requests at once each seeing "no collection yet" and both creating one |
 | A song appears once per collection | primary key `(collection_id, itunes_id)` | A double click saving it twice |
+| One song per artist per collection (migration 0015) | unique `(collection_id, artist_mbid)` | The Save button, which names the artist, meaning two different things |
 | At most 20 songs | unique `(collection_id, position)` + `check (position between 0 and 19)` | A 21st song, even from two saves at the same moment |
 | Name 1–60 characters | `check` constraint | Bad data from any code path, not just the one route that validates |
 
@@ -610,9 +611,8 @@ The gap grows with the table: a Seq Scan reads every row, so 10× the data is 10
 
 | Operation | Done twice | Why not an error |
 |---|---|---|
-| Save a song already saved | Returns the list unchanged, keeps the first `added_at` | The visitor's intent ("this song is saved") is already true |
-| Remove a song that isn't saved | Returns the list unchanged | Same: "this song isn't saved" is already true |
-| Reorder | Same order again | The new order is stated in full, not as "move up one" |
+| Save an artist already saved | Returns the list unchanged, keeps the first song and `added_at` | The visitor's intent ("this artist is saved") is already true |
+| Unsave an artist that isn't saved | Returns the list unchanged | Same: "this artist isn't saved" is already true |
 
 Reading is *safe*: `getCollection` never creates rows, so a crawler or a prefetch can call it any number of times.
 
@@ -620,6 +620,64 @@ Reading is *safe*: `getCollection` never creates rows, so a crawler or a prefetc
 
 **The client chooses the artist, not the song.** `saveSong` takes only the artist's MBID and copies the title, preview and cover from `mb_artist_songs`, the cache the server filled itself. An artist whose song hasn't been looked up, or isn't on iTunes, can't be saved (`SongUnavailableError`).
 
-**Errors are names, not status codes.** The service throws `SongUnavailableError`, `CollectionFullError` and `InvalidOrderError`; the routes (Part 2c) turn them into 404, 409 and 400. The service doesn't know about HTTP, so its tests don't either.
+**Errors are names, not status codes.** The service throws `SongUnavailableError` and `CollectionFullError`; the routes turn them into 422 and 409 (`server/utils/collection-route.ts`). The service doesn't know about HTTP, so its tests don't either.
 
 **See it**: run `pnpm test:db`, then remove `.for("update")` in `lockCollection` and run it again to watch the concurrency test fail.
+
+## 26. Route integration tests, and designing the routes
+
+> **Frontend analogy**: unit tests check a component's helper functions; Playwright checks the page in a browser. Integration tests for routes sit between them, like rendering a component with its real store and router instead of mocks: everything the route touches runs for real, only the browser is left out.
+
+### What each layer of tests proves
+
+| Test | Proves | Misses |
+|---|---|---|
+| `server/db/collections.db.test.ts` | The database refuses bad data | Everything above the database |
+| `server/services/collections.db.test.ts` | The rules: idempotency, the cap, locks | HTTP: status codes, cookies, CSRF, rate limits |
+| `tests/api/collection.api.spec.ts` | What a client sees: status codes, JSON, the `Set-Cookie` header, a cross-site POST refused, 429 with `Retry-After` | The page |
+
+Until now Nitro routes were checked by hand with `curl`. A route has its own ways to break that the layers below can't see: a missing `assertSameOrigin`, a rate-limit name typo, an error mapped to the wrong status, a cookie set on a GET.
+
+### Why Playwright and not Vitest
+
+`@nuxt/test-utils` can start the server inside Vitest, but that builds Nuxt again in `pnpm test`. Playwright already builds the production server, points it at the seeded `music_e2e` database and blocks every outside API (`playwright.config.ts`). Its `request` fixture sends plain HTTP with a cookie jar and no browser, so an `api` project reuses all of that. Each test's `request` has its own cookies, so each test is a new anonymous visitor, and a second visitor is `playwright.request.newContext()`.
+
+The cost: these tests need a build, so they run with `pnpm test:e2e` (and `pnpm test:api`), in CI's E2E job, not in the quick `pnpm test`.
+
+**Testing the tests again**: with `assertSameOrigin` deleted from the save route, the CSRF test fails, so it guards something real.
+
+### Designing the routes
+
+| Route | Why this shape |
+|---|---|
+| `GET /api/collection` | Singular: each visitor has exactly one list, found by the cookie, so there's no ID in the path. When more lists are allowed, `/api/collections/:id` joins it |
+| `PUT /api/collection/songs/:artistMbid` | Save. PUT means "make this resource exist as I describe": repeating it changes nothing |
+| `DELETE /api/collection/songs/:artistMbid` | Unsave, on the same URL |
+
+**A toggle button, two methods.** The card's button flips between Save and Saved, like follow/unfollow, but the API has no `/toggle`. A toggle isn't idempotent: if a save is retried after a timeout, the second request would unsave. The button knows what the visitor wants (it shows "Save", so they want it saved), so it sends that state: PUT to save, DELETE to unsave. GitHub's API does the same: `PUT` and `DELETE /user/following/{username}`, `PUT` and `DELETE /user/starred/{owner}/{repo}`.
+
+**The URL names the artist** because that's all a card knows: it has the artist's MBID, not the song's iTunes ID. So a collection holds one song per artist (the unique `(collection_id, artist_mbid)`, migration 0015). Saving an artist whose cached song has changed since keeps the song first saved, so the button doesn't flip back to Save.
+
+**Fast clicks are the client's job.** Save, unsave, save in quick succession sends three requests that may arrive in a different order. The server applies them in the order they arrive, so the page must not send a card's next request before the previous one has answered (Part 7).
+
+**Only what the UI uses.** A reorder route was built and then removed: no page offers reordering, and an unused write route is still code to maintain and one more way in. Songs keep the order they were saved in.
+
+Every write answers with the whole collection, so the page can show the server's truth after each click without a second request.
+
+**Status codes say whose fault it is**:
+
+| Status | When | The client should |
+|---|---|---|
+| 400 | Malformed input (the path isn't an MBID) | Fix the request; retrying won't help |
+| 403 | A write from another site | Nothing: it's an attack |
+| 409 | The list is full | Tell the visitor to remove a song first |
+| 422 | Well-formed, but the artist has no cached song | Hide the Save button for that card |
+| 429 | Over the rate limit | Wait for `Retry-After` |
+
+**No cookie, no writes needed.** Reading without a cookie answers an empty list and doesn't create one: a visitor who never saves gets no cookie and no row. Unsaves without a cookie use the nil UUID (`00000000-…`), which no visitor can have, so the service finds nothing and changes nothing.
+
+**See it**: run `pnpm test:api` (it builds first). By hand, run `pnpm dev`, then:
+
+```bash
+curl -s localhost:3000/api/collection
+```

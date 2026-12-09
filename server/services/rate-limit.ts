@@ -58,7 +58,7 @@ export async function hitRateLimit(
   return checkLimit(row!.count, rule, now);
 }
 
-// Per IP per minute, only for routes that call external APIs. Tune after play-testing
+// Per IP per minute, for routes that call external APIs or write. Tune after play-testing
 export const RATE_LIMITS = {
   // Low because an uncached request can make dozens of external calls (see external-budget.ts)
   recommendations: { limit: 10, windowMs: 60_000 },
@@ -77,6 +77,9 @@ export const RATE_LIMITS = {
   reasons: { limit: 20, windowMs: 60_000 },
   // Each run makes several model calls; a person rewording their description a few times fits
   describe: { limit: 6, windowMs: 60_000 },
+  // Only our own database, but it writes: enough to save a whole page and rearrange it, not enough
+  // for a script to churn rows (and the trending counts built on them)
+  collection: { limit: 60, windowMs: 60_000 },
 } satisfies Record<string, RateLimitRule>;
 
 // The visitor's hashed address bucket (an IPv4 address or an IPv6 /64), never the address itself
