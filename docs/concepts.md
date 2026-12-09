@@ -514,3 +514,32 @@ Last.fm put its API behind a paid plan, so the data moved to MusicBrainz and Lis
 - **Delete data last, and on purpose**: dropping the four Last.fm tables (migration 0012) removes rows for good, unlike deleting code, which git keeps. It runs after the code that read them is gone, and production runs it only when someone chooses to.
 
 **See it**: run `pnpm db:studio` and look at the table list: only `mb_*` tables hold artist data now. On the live site, `/stats` lists v2 and v3 separately once v3 has rounds.
+
+## 23. A NestJS worker: modules, dependency injection and an OpenAPI contract
+
+> **Frontend analogy**: Vue's `provide()` / `inject()`, made the backbone of the app. A component asks for "the store" and doesn't care who built it, and a test can provide a fake instead. In Nest every class asks for its dependencies in its constructor, and the framework builds and hands them over.
+
+`api/` is a second backend next to Nitro, but not a second public API. Nitro runs as serverless functions on Vercel: each request gets a short-lived function, and nothing keeps running after the response. Work that must run for a long time or at a steady pace (calling MusicBrainz at 1 request a second, refreshing stale caches, computing trending) needs a process that stays up. That is `api/`: a worker with job queues, plus a small admin API. Splitting by *runtime*, not by framework, is why there are two backends: visitors only ever talk to Nitro, so the cookie, CSRF and rate-limit code isn't duplicated.
+
+Three Nest ideas carry it:
+
+| Idea | What it is | In this project |
+|---|---|---|
+| **Module** | A box that declares which controllers and providers belong together and which it exports | `HealthModule`, `DbModule` (marked `@Global`, so every module can inject the database) |
+| **Provider** | Anything Nest can build and inject: a service class, or a value under a token | `HealthService`; the Drizzle client under the `DB` token (a plain object has no class to use as its key) |
+| **Controller** | Maps HTTP to a method; holds no business rules | `HealthController`: `GET /v1/health` |
+
+**Why a token and `@Inject(DB)`?** Nest normally finds a dependency by the constructor parameter's *type*, which only exists at runtime because SWC emits decorator metadata (`emitDecoratorMetadata`). esbuild can't emit it, so tsup and Vitest compile through `unplugin-swc`. A type like `Db` is erased at runtime, so the database needs an explicit token.
+
+**Testing the real app**: `Test.createTestingModule({ imports: [AppModule] })` builds the same module tree as production, and `.overrideProvider(DB).useValue(fake)` swaps one piece, here a database that always fails, to check the 503 path. `supertest` sends real HTTP requests to the app without opening a port. These are *integration tests*: routing, the global `/v1` prefix, status codes and JSON all run for real. Unlike the Nitro routes, which are checked by hand with `curl`, these routes are tested end to end.
+
+**OpenAPI as a contract**: each response is a zod schema (`health.schema.ts`). It types the controller, and `z.toJSONSchema(schema, { target: "openapi-3.0" })` turns it into the Swagger documentation, so a single definition drives both. The full document is saved to `api/openapi.json` as a *file snapshot* (the same mechanism as Jest snapshots): a route that changes without regenerating the file fails the test, locally and in CI. Other teams, or a generated typed client, read that file instead of reading the code.
+
+**Alternatives**:
+- `class-validator` DTOs are Nest's default. They are a second validation library next to zod, and the rest of the project already speaks zod.
+- `nestjs-zod` would generate the DTOs, but it doesn't support Nest 12 yet.
+- Express alone has no modules or DI, so the layering would rest on conventions.
+
+**See it**:
+- `pnpm --filter @music-recs/api dev`, then open http://localhost:3001/docs and try `GET /v1/health`.
+- `curl -i http://localhost:3001/v1/health` should answer 200. Run `pnpm db:down` and call it again: it now answers 503, and the log says why.
