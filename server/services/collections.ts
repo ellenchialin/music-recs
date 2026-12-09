@@ -2,9 +2,10 @@ import { and, asc, eq, isNotNull } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { collectionItems, collections, mbArtistSongs, mbArtists, visitors } from "../db/schema";
 
-// A visitor's one list of saved songs (a small practice feature: one list, 20 songs).
-// The limits are database constraints (migration 0014); this service gives them friendly errors
-// and keeps positions 0..n-1 with no gaps
+// A visitor's one list of saved songs (a small practice feature: one list, 20 songs, one song per
+// artist). Saving and removing both name the artist, like follow and unfollow, and both are
+// idempotent. The limits are database constraints (migrations 0014, 0015); this service gives them
+// friendly errors and keeps positions 0..n-1 with no gaps
 
 // Must match the collection_items_position_range check (positions 0–19)
 export const COLLECTION_LIMIT = 20;
@@ -36,12 +37,6 @@ export class CollectionFullError extends Error {
     this.name = "CollectionFullError";
   }
 }
-export class InvalidOrderError extends Error {
-  constructor() {
-    super("The new order must list every saved song exactly once");
-    this.name = "InvalidOrderError";
-  }
-}
 
 const songColumns = {
   itunesId: collectionItems.itunesId,
@@ -70,7 +65,8 @@ export async function saveSong(deps: Deps, { visitorId, artistMbid }: { visitorI
     const collection = await lockCollection(tx, visitorId);
     const songs = await songsOf(tx, collection!.id);
 
-    if (songs.some((s) => s.itunesId === song.itunesId)) return { name: collection!.name, songs, limit: COLLECTION_LIMIT };
+    // Saved already, maybe with an older song if the cache has refreshed since: keep that one
+    if (songs.some((s) => s.artistMbid === artistMbid || s.itunesId === song.itunesId)) return { name: collection!.name, songs, limit: COLLECTION_LIMIT };
     if (songs.length >= COLLECTION_LIMIT) throw new CollectionFullError();
 
     const saved = { ...song, addedAt: deps.now };
@@ -80,33 +76,17 @@ export async function saveSong(deps: Deps, { visitorId, artistMbid }: { visitorI
   });
 }
 
-// Removing a song that isn't saved succeeds and changes nothing, like a repeated DELETE should
-export async function removeSong(deps: Deps, { visitorId, itunesId }: { visitorId: string; itunesId: number }): Promise<Collection> {
+// Removing an artist that isn't saved succeeds and changes nothing, like a repeated DELETE should
+export async function removeSong(deps: Deps, { visitorId, artistMbid }: { visitorId: string; artistMbid: string }): Promise<Collection> {
   return deps.db.transaction(async (tx) => {
     const collection = await lockCollection(tx, visitorId);
     if (!collection) return empty();
     const songs = await songsOf(tx, collection.id);
-    if (!songs.some((s) => s.itunesId === itunesId)) return { name: collection.name, songs, limit: COLLECTION_LIMIT };
+    if (!songs.some((s) => s.artistMbid === artistMbid)) return { name: collection.name, songs, limit: COLLECTION_LIMIT };
 
-    const kept = songs.filter((s) => s.itunesId !== itunesId);
+    const kept = songs.filter((s) => s.artistMbid !== artistMbid);
     await rewrite(tx, collection.id, kept, deps.now);
     return { name: collection.name, songs: kept, limit: COLLECTION_LIMIT };
-  });
-}
-
-export async function reorderSongs(deps: Deps, { visitorId, itunesIds }: { visitorId: string; itunesIds: number[] }): Promise<Collection> {
-  return deps.db.transaction(async (tx) => {
-    const collection = await lockCollection(tx, visitorId);
-    const songs = collection ? await songsOf(tx, collection.id) : [];
-    const byId = new Map(songs.map((s) => [s.itunesId, s]));
-    // Same length and no repeats, all of them saved: then it's exactly the saved songs, reordered
-    const isPermutation = itunesIds.length === songs.length && new Set(itunesIds).size === itunesIds.length && itunesIds.every((id) => byId.has(id));
-    if (!isPermutation) throw new InvalidOrderError();
-    if (!collection) return empty();
-
-    const ordered = itunesIds.map((id) => byId.get(id)!);
-    await rewrite(tx, collection.id, ordered, deps.now);
-    return { name: collection.name, songs: ordered, limit: COLLECTION_LIMIT };
   });
 }
 
@@ -140,8 +120,8 @@ function songsOf(db: Db | Tx, collectionId: string): Promise<SavedSong[]> {
   return db.select(songColumns).from(collectionItems).where(eq(collectionItems.collectionId, collectionId)).orderBy(asc(collectionItems.position));
 }
 
-// Delete and insert again in the new order: updating positions in place would collide with the
-// unique position while two songs swap, and Postgres checks that constraint row by row.
+// Delete and insert again to close the gap: shifting positions in place (position - 1) can collide
+// with the unique position mid-statement, since Postgres checks that constraint row by row.
 // At most 20 rows, and added_at is copied over so trending still knows when each was saved
 async function rewrite(tx: Tx, collectionId: string, songs: SavedSong[], now: Date) {
   await tx.delete(collectionItems).where(eq(collectionItems.collectionId, collectionId));

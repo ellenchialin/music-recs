@@ -1,0 +1,1 @@
+ALTER TABLE "collection_items" ADD CONSTRAINT "collection_items_artist" UNIQUE("collection_id","artist_mbid");

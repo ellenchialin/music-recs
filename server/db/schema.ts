@@ -203,6 +203,9 @@ export const collectionItems = pgTable(
   (t) => [
     primaryKey({ columns: [t.collectionId, t.itunesId] }),
     unique("collection_items_position").on(t.collectionId, t.position),
+    // The Save button and its URL name the artist, so one song per artist: saving an artist whose
+    // cached song changed since doesn't add a second song, and unsaving removes exactly one
+    unique("collection_items_artist").on(t.collectionId, t.artistMbid),
     check("collection_items_position_range", sql`${t.position} between 0 and 19`),
   ],
 );

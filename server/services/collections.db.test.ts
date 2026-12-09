@@ -1,18 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../db/client";
 import { collectionItems, collections, mbArtistSongs, mbArtists, visitors } from "../db/schema";
-import {
-  COLLECTION_LIMIT,
-  CollectionFullError,
-  getCollection,
-  InvalidOrderError,
-  removeSong,
-  reorderSongs,
-  saveSong,
-  SongUnavailableError,
-} from "./collections";
+import { COLLECTION_LIMIT, CollectionFullError, getCollection, removeSong, saveSong, SongUnavailableError } from "./collections";
 
 const db = getDb();
 const now = new Date("2026-12-09T08:00:00Z");
@@ -116,6 +107,17 @@ describe("saveSong", () => {
     expect(c.songs[0]?.addedAt).toEqual(now);
   });
 
+  it("does nothing when another song by the artist is saved, so the card stays 'saved' after the cache refreshes", async () => {
+    const visitorId = randomUUID();
+    const artistMbid = await cachedArtist(1);
+    await saveSong(deps, { visitorId, artistMbid });
+    await db.update(mbArtistSongs).set({ itunesId: 2, title: "Newer song" }).where(eq(mbArtistSongs.artistMbid, artistMbid));
+
+    const c = await saveSong(deps, { visitorId, artistMbid });
+
+    expect(c.songs.map((s) => s.title)).toEqual(["Song 1"]);
+  });
+
   it.each([
     ["the artist isn't in the cache", async () => randomUUID()],
     ["its song hasn't been looked up", async () => cachedArtist(1, { title: null, itunesId: null, songFetchedAt: null })],
@@ -165,59 +167,48 @@ describe("saveSong", () => {
 });
 
 describe("removeSong", () => {
-  it("removes the song and closes the gap, keeping the order and when each was added", async () => {
+  it("removes the artist's song and closes the gap, keeping the order and when each was added", async () => {
     const visitorId = randomUUID();
-    await saveAll(visitorId, [await cachedArtist(1), await cachedArtist(2), await cachedArtist(3)]);
+    const [a, b, c] = [await cachedArtist(1), await cachedArtist(2), await cachedArtist(3)];
+    await saveAll(visitorId, [a, b, c]);
 
-    const c = await removeSong(deps, { visitorId, itunesId: 2 });
+    const result = await removeSong(deps, { visitorId, artistMbid: b });
 
-    expect(ids(c)).toEqual([1, 3]);
-    expect(c.songs.every((s) => s.addedAt.getTime() === now.getTime())).toBe(true);
+    expect(ids(result)).toEqual([1, 3]);
+    expect(result.songs.every((s) => s.addedAt.getTime() === now.getTime())).toBe(true);
     expect(await positions()).toEqual([
       [1, 0],
       [3, 1],
     ]);
   });
 
-  it("does nothing for a song that isn't saved, or a visitor with no collection", async () => {
+  it("can be saved again after removal, like follow and unfollow", async () => {
     const visitorId = randomUUID();
-    await saveAll(visitorId, [await cachedArtist(1)]);
+    const artistMbid = await cachedArtist(1);
 
-    expect(ids(await removeSong(deps, { visitorId, itunesId: 999 }))).toEqual([1]);
-    expect((await removeSong(deps, { visitorId: randomUUID(), itunesId: 1 })).songs).toEqual([]);
+    await saveSong(deps, { visitorId, artistMbid });
+    await removeSong(deps, { visitorId, artistMbid });
+    const c = await saveSong(deps, { visitorId, artistMbid });
+
+    expect(ids(c)).toEqual([1]);
+  });
+
+  it("does nothing for an artist that isn't saved, or a visitor with no collection", async () => {
+    const visitorId = randomUUID();
+    const artistMbid = await cachedArtist(1);
+    await saveAll(visitorId, [artistMbid]);
+
+    expect(ids(await removeSong(deps, { visitorId, artistMbid: randomUUID() }))).toEqual([1]);
+    expect((await removeSong(deps, { visitorId: randomUUID(), artistMbid })).songs).toEqual([]);
   });
 
   it("can't remove another visitor's song", async () => {
     const owner = randomUUID();
-    await saveAll(owner, [await cachedArtist(1)]);
-    await saveAll(randomUUID(), [await cachedArtist(2)]);
+    const artistMbid = await cachedArtist(1);
+    await saveAll(owner, [artistMbid]);
 
-    await removeSong(deps, { visitorId: randomUUID(), itunesId: 1 });
+    await removeSong(deps, { visitorId: randomUUID(), artistMbid });
 
     expect(ids(await getCollection(deps, { visitorId: owner }))).toEqual([1]);
-  });
-});
-
-describe("reorderSongs", () => {
-  it("puts the songs in the given order", async () => {
-    const visitorId = randomUUID();
-    await saveAll(visitorId, [await cachedArtist(1), await cachedArtist(2), await cachedArtist(3)]);
-
-    const c = await reorderSongs(deps, { visitorId, itunesIds: [3, 1, 2] });
-
-    expect(ids(c)).toEqual([3, 1, 2]);
-    expect(ids(await getCollection(deps, { visitorId }))).toEqual([3, 1, 2]);
-  });
-
-  it.each([
-    ["leaves a song out", [1, 2]],
-    ["adds a song that isn't saved", [1, 2, 3, 4]],
-    ["repeats a song", [1, 1, 2]],
-  ])("refuses an order that %s, and changes nothing", async (_, itunesIds) => {
-    const visitorId = randomUUID();
-    await saveAll(visitorId, [await cachedArtist(1), await cachedArtist(2), await cachedArtist(3)]);
-
-    await expect(reorderSongs(deps, { visitorId, itunesIds })).rejects.toBeInstanceOf(InvalidOrderError);
-    expect(ids(await getCollection(deps, { visitorId }))).toEqual([1, 2, 3]);
   });
 });

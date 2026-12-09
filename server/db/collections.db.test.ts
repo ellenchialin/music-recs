@@ -25,12 +25,12 @@ async function collection(visitorId: string, name = "Late night") {
   return row!;
 }
 
-function item(collectionId: string, itunesId: number, position: number) {
+function item(collectionId: string, itunesId: number, position: number, artistMbid = randomUUID()) {
   return {
     collectionId,
     itunesId,
     position,
-    artistMbid: randomUUID(),
+    artistMbid,
     artist: "Kokoroko",
     title: "Abusey Junction",
     previewUrl: "https://audio-ssl.itunes.apple.com/preview.m4a",
@@ -94,6 +94,14 @@ describe("collection_items", () => {
     await db.insert(collectionItems).values(item(c.id, 1440833098, 0));
 
     await expect(db.insert(collectionItems).values(item(c.id, 1440833098, 1))).rejects.toMatchObject(UNIQUE_VIOLATION);
+  });
+
+  it("refuses a second song by the same artist in one collection: the artist is what the Save button names", async () => {
+    const c = await collection(await visitor());
+    const artist = randomUUID();
+    await db.insert(collectionItems).values(item(c.id, 1, 0, artist));
+
+    await expect(db.insert(collectionItems).values(item(c.id, 2, 1, artist))).rejects.toMatchObject(UNIQUE_VIOLATION);
   });
 
   it("allows the same song in two visitors' collections", async () => {
