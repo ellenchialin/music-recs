@@ -13,8 +13,8 @@ const env = z
 // Thrown to roll a transaction back on purpose
 class Rollback extends Error {}
 
-const VISITORS = 20_000;
-const COLLECTIONS_PER_VISITOR = 5;
+// One collection per visitor (the collections_visitor constraint), at most 20 songs each
+const VISITORS = 100_000;
 const ITEMS_PER_COLLECTION = 10;
 
 await prepareDatabase(env.BENCH_DATABASE_URL);
@@ -24,8 +24,8 @@ try {
   await seed();
   const [{ visitor_id: visitorId, id: collectionId }] = await sql`select visitor_id, id from collections limit 1 offset 54321`;
 
-  await compare("A visitor's collections, newest first", ["collections_visitor_name"], (tx) =>
-    tx`explain (analyze, buffers) select * from collections where visitor_id = ${visitorId} order by created_at desc`,
+  await compare("A visitor's collection", ["collections_visitor"], (tx) =>
+    tx`explain (analyze, buffers) select * from collections where visitor_id = ${visitorId}`,
   );
 
   // The primary key also starts with collection_id and would stand in for the position index, so
@@ -34,7 +34,7 @@ try {
     tx`explain (analyze, buffers) select * from collection_items where collection_id = ${collectionId} order by position`,
   );
 
-  await compare("Deleting a visitor (the FK's cascade has to find their collections)", ["collections_visitor_name"], (tx) =>
+  await compare("Deleting a visitor (the FK's cascade has to find their collection)", ["collections_visitor"], (tx) =>
     tx`explain (analyze, buffers) delete from visitors where id = ${visitorId}`,
   );
 } finally {
@@ -43,16 +43,15 @@ try {
 
 async function seed() {
   const [{ count }] = await sql`select count(*)::int as count from collections`;
-  if (count === VISITORS * COLLECTIONS_PER_VISITOR) return;
+  if (count === VISITORS) return;
 
-  console.log(`Seeding ${VISITORS} visitors, ${VISITORS * COLLECTIONS_PER_VISITOR} collections, ${VISITORS * COLLECTIONS_PER_VISITOR * ITEMS_PER_COLLECTION} songs…`);
+  console.log(`Seeding ${VISITORS} visitors and collections, ${VISITORS * ITEMS_PER_COLLECTION} songs…`);
   await sql`truncate visitors cascade`;
   // Generated in SQL: a million inserts from Node would take minutes
   await sql`insert into visitors (id) select gen_random_uuid() from generate_series(1, ${VISITORS})`;
   await sql`
     insert into collections (visitor_id, name, created_at)
-    select v.id, 'List ' || n, now() - (random() * interval '90 days')
-    from visitors v cross join generate_series(1, ${COLLECTIONS_PER_VISITOR}) n`;
+    select id, 'Saved', now() - (random() * interval '90 days') from visitors`;
   await sql`
     insert into collection_items (collection_id, itunes_id, artist_mbid, artist, title, position, added_at)
     select c.id, (random() * 1e9)::bigint * 10 + n, gen_random_uuid(), 'Artist ' || n, 'Song ' || n, n - 1,

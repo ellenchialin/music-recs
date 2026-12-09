@@ -99,6 +99,13 @@
       "when": 1796804154918,
       "tag": "0013_collections",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796805592688,
+      "tag": "0014_collections_limits",
+      "breakpoints": true
     }
   ]
 }

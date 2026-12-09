@@ -47,11 +47,20 @@ describe("collections", () => {
     expect(row.updatedAt).toBeInstanceOf(Date);
   });
 
-  it("refuses a second collection with the same name for one visitor, ignoring case", async () => {
+  it("refuses a second collection for the same visitor, whatever its name", async () => {
     const v = await visitor();
     await collection(v, "Late night");
 
-    await expect(collection(v, "LATE NIGHT")).rejects.toMatchObject(UNIQUE_VIOLATION);
+    await expect(collection(v, "Workout")).rejects.toMatchObject(UNIQUE_VIOLATION);
+  });
+
+  it("lets only one of two simultaneous creates through, with no lock in our code", async () => {
+    const v = await visitor();
+
+    const results = await Promise.allSettled([collection(v, "A"), collection(v, "B")]);
+
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((r) => r.status === "rejected")).toMatchObject({ reason: UNIQUE_VIOLATION });
   });
 
   it("lets two visitors use the same name", async () => {
@@ -87,10 +96,9 @@ describe("collection_items", () => {
     await expect(db.insert(collectionItems).values(item(c.id, 1440833098, 1))).rejects.toMatchObject(UNIQUE_VIOLATION);
   });
 
-  it("allows the same song in two collections", async () => {
-    const v = await visitor();
-    const a = await collection(v, "A");
-    const b = await collection(v, "B");
+  it("allows the same song in two visitors' collections", async () => {
+    const a = await collection(await visitor());
+    const b = await collection(await visitor());
     await db.insert(collectionItems).values(item(a.id, 1440833098, 0));
 
     await expect(db.insert(collectionItems).values(item(b.id, 1440833098, 0))).resolves.toBeDefined();
@@ -101,6 +109,13 @@ describe("collection_items", () => {
     await db.insert(collectionItems).values(item(c.id, 1, 0));
 
     await expect(db.insert(collectionItems).values(item(c.id, 2, 0))).rejects.toMatchObject(UNIQUE_VIOLATION);
+  });
+
+  it("holds at most 20 songs: positions run from 0 to 19", async () => {
+    const c = await collection(await visitor());
+    await db.insert(collectionItems).values(Array.from({ length: 20 }, (_, i) => item(c.id, i + 1, i)));
+
+    await expect(db.insert(collectionItems).values(item(c.id, 21, 20))).rejects.toMatchObject(CHECK_VIOLATION);
   });
 
   it("refuses a negative position", async () => {

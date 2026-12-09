@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { POPULARITY_SETTINGS } from "../../shared/types/popularity";
-import { bigint, boolean, check, index, integer, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, index, integer, pgTable, primaryKey, real, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
@@ -156,10 +156,11 @@ export const reasonCache = pgTable(
   (t) => [primaryKey({ columns: [t.seedKey, t.artistNorm, t.promptVersion] })],
 );
 
-// A visitor's named lists of saved songs. Owned by the anonymous visitor, like blind tests.
-// The unique index on (visitor_id, lower(name)) does two jobs: "Late night" and "late night" can't
-// both exist, and its leading visitor_id column serves "this visitor's collections" and the FK's
-// cascade delete, so no separate visitor_id index is needed
+// A visitor's list of saved songs. Owned by the anonymous visitor, like blind tests.
+// One per visitor for now (a deliberately small practice feature): the unique visitor_id is that
+// rule, enforced even for two requests at once, and also the index for "this visitor's collection"
+// and the FK's cascade delete. A separate table rather than a visitor_id on each song, so allowing
+// more lists later is a constraint change, not a data migration
 export const collections = pgTable(
   "collections",
   {
@@ -172,7 +173,7 @@ export const collections = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("collections_visitor_name").on(t.visitorId, sql`lower(${t.name})`),
+    unique("collections_visitor").on(t.visitorId),
     check("collections_name_length", sql`char_length(${t.name}) between 1 and 60`),
   ],
 );
@@ -181,7 +182,8 @@ export const collections = pgTable(
 // MBID instead of trusting a title or URL from the client, and the copy stays put when that cache
 // refreshes. No FK to mb_artists for the same reason: cache rows may be deleted, saved songs may not.
 // The primary key (collection_id, itunes_id) is the "no duplicates" rule and, through its leading
-// column, the index for the FK and for loading one collection
+// column, the index for the FK and for loading one collection. At most 20 songs: unique positions
+// within 0–19 leave room for 20 rows and no more, so the cap holds without locks
 export const collectionItems = pgTable(
   "collection_items",
   {
@@ -194,13 +196,13 @@ export const collectionItems = pgTable(
     title: text("title").notNull(),
     previewUrl: text("preview_url"),
     artworkUrl: text("artwork_url"),
-    // 0-based order within the collection
+    // 0-based order within the collection, 0–19
     position: integer("position").notNull(),
     addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     primaryKey({ columns: [t.collectionId, t.itunesId] }),
     unique("collection_items_position").on(t.collectionId, t.position),
-    check("collection_items_position_non_negative", sql`${t.position} >= 0`),
+    check("collection_items_position_range", sql`${t.position} between 0 and 19`),
   ],
 );

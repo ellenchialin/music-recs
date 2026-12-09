@@ -850,3 +850,12 @@ Junior full-stack listings ask for NestJS/Express with a layered API and OpenAPI
 | 3 | Indexes | No index beyond the unique ones: each FK and each query is served by a unique index's leading column. Measured on 1M songs (concepts.md §24): 0.06 vs 4.8 ms, 0.15 vs 31.7 ms, cascade 0.13 vs 4.3 ms | Adopted | Every index slows writes; at most 50 collections per visitor make the remaining Sort trivial |
 | 4 | Index `blind_tests (visitor_id)` (seen missing while exploring) | Not now: the app never deletes visitors and every query uses the primary key | Adopted | Add it with a "delete my data" route |
 | 5 | Reordering with a unique `(collection_id, position)` | drizzle can't declare a deferrable constraint, so reordering moves positions out of the way first (+1000, safe with at most 500 songs), then sets the new ones, in one transaction | To build in Part 2b | Keeps the constraint without hand-editing a migration |
+
+## 2026-12-09 · Collections limits: one list, 20 songs
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | How many lists and songs | 50 lists per visitor and 500 songs per list, with the song cap in the database (positions 0–499) | One list per visitor, at most 20 songs (my call); raise later | Collections are for practice, not a feature to scale yet |
+| 2 | Where the limits live | In the database, so they hold for simultaneous requests without locks: unique `visitor_id` (replaces the unique `(visitor_id, lower(name))`, which one list makes pointless) and `check (position between 0 and 19)` with the existing unique position. Migration 0014, since 0013 is committed | Adopted | "Count, then insert" lets two requests both see 19 and both insert |
+| 3 | Keep a `collections` table for one list | Yes | Adopted | Raising the limit later is a constraint change in a new migration, not reshaping saved songs |
+| 4 | Reordering (supersedes Part 2a row 5) | The +1000 trick breaks the 0–19 check. Instead, delete the collection's songs and insert them in the new order, in one transaction: at most 20 rows | To build in Part 2b | |
