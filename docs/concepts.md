@@ -590,3 +590,36 @@ The gap grows with the table: a Seq Scan reads every row, so 10× the data is 10
 **Read an EXPLAIN like this**: read from the innermost node outward. `Seq Scan` reads the whole table; `Index Scan` or `Bitmap Index Scan` reads only matching entries. `actual time` is real milliseconds; `cost` is only the planner's estimate. `Trigger for constraint …` lines are the time spent by foreign keys.
 
 **See it**: run `pnpm db:explain-collections` (it creates `music_bench` and seeds it on the first run, about 10 s), then `pnpm db:studio` with `DATABASE_URL` pointed at `music_bench` to browse the rows.
+
+## 25. A service that stays correct under concurrency: constraints, row locks and idempotency
+
+> **Frontend analogy**: two tabs each read a list from localStorage, add an item and write it back; the second write silently drops the first tab's item. A server has the same problem with two requests, and the fix is to make one wait for the other.
+
+`server/services/collections.ts` reads and changes a visitor's one list. Four ideas carry it:
+
+**1. Constraints guarantee, locks make it smooth.** Saving a song is "read the songs, pick the next position, insert". Without coordination, two saves read the same list and both pick position 3:
+
+- the unique `(collection_id, position)` makes the database refuse the second one (`23505`), so the data is never wrong;
+- but the visitor sees an error although there was room.
+
+`lockCollection` closes that gap with `SELECT … FOR UPDATE`: the first transaction to read the collection row holds a lock on it until it commits, and the second waits at that line, then reads a list that already has the first song. Requests for different visitors lock different rows, so they never wait for each other.
+
+**2. Prove the test can fail.** A concurrency test that passes may only mean the requests happened not to overlap. Remove `.for("update")` and run `pnpm vitest run --project db server/services/collections.db.test.ts`: "saves different songs sent at the same moment" fails with `Key (collection_id, position)=(…, 1) already exists`. The first version of that test saved two songs into an empty collection and passed even without the lock: creating the collection made the second request wait on the unique `visitor_id` until the first committed, which lined them up by accident. The test now starts with one song saved, so nothing but the lock orders them.
+
+**3. Idempotent writes.** Requests get retried: a double click, a flaky phone connection, a client that resends after a timeout. Each write is designed so that doing it twice ends in the same state as doing it once:
+
+| Operation | Done twice | Why not an error |
+|---|---|---|
+| Save a song already saved | Returns the list unchanged, keeps the first `added_at` | The visitor's intent ("this song is saved") is already true |
+| Remove a song that isn't saved | Returns the list unchanged | Same: "this song isn't saved" is already true |
+| Reorder | Same order again | The new order is stated in full, not as "move up one" |
+
+Reading is *safe*: `getCollection` never creates rows, so a crawler or a prefetch can call it any number of times.
+
+**4. Rewrite instead of shifting.** Removing song 2 of 5 means songs 3–5 move up one. `UPDATE … SET position = position - 1` looks right, but Postgres checks a unique constraint row by row while the statement runs, so moving 4 → 3 can collide with 3 before 3 has moved to 2. Instead, `rewrite` deletes the collection's rows and inserts them again in the new order, inside the same transaction. With at most 20 rows that costs nothing, and `added_at` is copied over so trending (Part 5) still knows when each song was saved.
+
+**The client chooses the artist, not the song.** `saveSong` takes only the artist's MBID and copies the title, preview and cover from `mb_artist_songs`, the cache the server filled itself. An artist whose song hasn't been looked up, or isn't on iTunes, can't be saved (`SongUnavailableError`).
+
+**Errors are names, not status codes.** The service throws `SongUnavailableError`, `CollectionFullError` and `InvalidOrderError`; the routes (Part 2c) turn them into 404, 409 and 400. The service doesn't know about HTTP, so its tests don't either.
+
+**See it**: run `pnpm test:db`, then remove `.for("update")` in `lockCollection` and run it again to watch the concurrency test fail.

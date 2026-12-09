@@ -859,3 +859,13 @@ Junior full-stack listings ask for NestJS/Express with a layered API and OpenAPI
 | 2 | Where the limits live | In the database, so they hold for simultaneous requests without locks: unique `visitor_id` (replaces the unique `(visitor_id, lower(name))`, which one list makes pointless) and `check (position between 0 and 19)` with the existing unique position. Migration 0014, since 0013 is committed | Adopted | "Count, then insert" lets two requests both see 19 and both insert |
 | 3 | Keep a `collections` table for one list | Yes | Adopted | Raising the limit later is a constraint change in a new migration, not reshaping saved songs |
 | 4 | Reordering (supersedes Part 2a row 5) | The +1000 trick breaks the 0–19 check. Instead, delete the collection's songs and insert them in the new order, in one transaction: at most 20 rows | To build in Part 2b | |
+
+## 2026-12-09 · Part 2b: the collections service
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Two saves at once | `SELECT … FOR UPDATE` on the visitor's collection row; the constraints stay the guarantee | Adopted | Without it, two saves pick the same position and one fails although there's room (shown by removing the lock: the test fails with a 23505 on `collection_items_position`) |
+| 2 | Saving a song already saved, removing one that isn't | Succeed and change nothing (idempotent) | Adopted | Retries and double clicks are normal; an error would tell the visitor something false |
+| 3 | Closing the gap after a removal | Delete and insert the collection's songs again in one transaction, copying `added_at` | Adopted | Shifting positions in place collides with the unique position row by row |
+| 4 | Creating the collection | On the first save, named "Saved"; reading never creates it | Adopted | One list per visitor, so there's nothing to name yet; GET stays safe |
+| 5 | The concurrency test that passed without the lock | Start from a collection with one song: an empty one made the second request wait on the unique `visitor_id`, which hid the missing lock | Adopted | A test is only evidence if it fails when the code is wrong |
