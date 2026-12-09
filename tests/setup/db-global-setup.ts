@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
@@ -28,7 +29,8 @@ export async function prepareDatabase(url: string) {
 
   const sql = postgres(url, { max: 1, onnotice: () => {} });
   try {
-    await migrate(drizzle(sql), { migrationsFolder: "server/db/migrations" });
+    // Resolved from this file, not the working directory: the api/ package runs it from api/
+    await migrate(drizzle(sql), { migrationsFolder: fileURLToPath(new URL("../../server/db/migrations", import.meta.url)) });
   } finally {
     await sql.end();
   }
