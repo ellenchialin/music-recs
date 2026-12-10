@@ -942,3 +942,14 @@ Junior full-stack listings ask for NestJS/Express with a layered API and OpenAPI
 | 5 | The limiter test failed once in nine runs: 985 ms between two requests | Widen the limiter window to 1.1 s and require at least 1000 ms in the test | Adopted | The window starts a few milliseconds before the request leaves; MusicBrainz would have seen two requests within a second |
 | 6 | Running the worker filled Redis with finished rounds (one every 10 s) | `removeOnComplete` on the schedules' jobs, the last 100 failures kept; a test checks the schedules carry it | Adopted | 8,640 jobs a day in memory otherwise |
 | 7 | A failed `warm-artist` job stays 7 days under its job ID, so the same artist can't be queued again until then | Accepted for now | Recorded | A 400 should not be retried; for five 503s in a row, refresh-stale or a later visitor tries again after it expires |
+
+## 2026-12-10 · Review of Part 4 (`/review-panel 7f7ddec..HEAD`)
+
+Reviewers: performance, eval-integrity, abstraction-skeptic, security-abuse; ruled by judge.
+
+| # | Finding | Ruling | Action |
+|---|---|---|---|
+| S2 | refresh-stale takes the 60 oldest artists; one MusicBrainz no longer returns (merged or deleted: a lookup answers 200 with no match, or under its new MBID) wrote nothing, stayed the oldest, and took a slot every hour forever, so real stale artists were never reached | Must fix | Fixed. The `warm-artist` job marks such an artist as looked up now and keeps its stored data, so the refresh moves on and asks again in 30 days. Side effect: for those 30 days a visitor's lookup finds the stored row instead of "artist not found". The reviewer's test is in `api/test/maintenance.int.test.ts` (three rounds: 60, 60, 60 before; 60, 1, 0 after) |
+| S1 | The 10-second drain opens a transaction even when the table is empty, so Neon never scales to zero (the 2026-11 log rejected a keep-warm cron for this) | Follow-up | Deferred to deployment (Part 6), by decision: drain less often than Neon's 5-minute window, drain in the hourly round, or have Nitro signal the worker. Must be settled before the worker points at Neon |
+| K1 | `musicbrainz.module.ts` and `maintenance.module.ts` re-exported names from their `*.queue.ts` files; nothing needed it | Follow-up | Fixed now: importers use the `*.queue.ts` files |
+| — | Six unproven items (an extra write on the fallback path, backlog delay, a failing hand-off write aborting a round, shared `music_test`, a transaction held open while Redis hangs, failed jobs blocking the refresh for 7 days) | Rejected: no evidence | None; the judge expects S2's fix to cover the last one |

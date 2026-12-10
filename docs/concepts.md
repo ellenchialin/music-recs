@@ -783,7 +783,7 @@ The shared TypeScript types in `shared/types/` still describe the same answers f
 
 **Timed jobs: job schedulers, not `setInterval`.** The worker registers two schedules in Redis (`queue.upsertJobScheduler`):
 - `drain-warm-requests` every 10 seconds.
-- `refresh-stale` every hour: up to 60 artists whose MusicBrainz data passed 30 days, oldest first. That is a minute of MusicBrainz an hour, so the rest stays for visitors' artists. Artists never looked up (they're only in a similar list) are skipped: there are many and most are never needed.
+- `refresh-stale` every hour: up to 60 artists whose MusicBrainz data passed 30 days, oldest first. That is a minute of MusicBrainz an hour, so the rest stays for visitors' artists. Artists never looked up (they're only in a similar list) are skipped: there are many and most are never needed. An artist MusicBrainz no longer returns (merged or deleted) is marked as looked up anyway, keeping its stored data: otherwise it would stay the oldest and take a slot every round, which the review of this part caught.
 
 A `setInterval` would run in every copy of the worker, so with two copies every round would run twice. A scheduler is one record in Redis under a fixed ID: any number of workers, or restarts, share the same schedule and each round is one job that one worker takes. The rounds have their own queue, `maintenance`, so they don't use up the MusicBrainz queue's one-a-second limit. Finished rounds are deleted (`removeOnComplete`): at one every 10 seconds they would otherwise fill Redis's memory with 8,640 jobs a day, which is how running the worker found this.
 

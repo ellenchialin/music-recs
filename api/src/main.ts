@@ -6,7 +6,7 @@ import type { Queue } from "bullmq";
 import { AppModule } from "./app.module";
 import { parseApiEnv } from "./config/env";
 import { configureApp } from "./configure-app";
-import { MAINTENANCE_QUEUE, scheduleMaintenance } from "./maintenance/maintenance.module";
+import { MAINTENANCE_QUEUE, scheduleMaintenance } from "./maintenance/maintenance.queue";
 import { serveSwaggerUi } from "./openapi";
 
 async function bootstrap() {

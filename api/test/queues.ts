@@ -1,6 +1,6 @@
 import { Queue } from "bullmq";
-import { MAINTENANCE_QUEUE } from "../src/maintenance/maintenance.module";
-import { MUSICBRAINZ_QUEUE } from "../src/musicbrainz/musicbrainz.module";
+import { MAINTENANCE_QUEUE } from "../src/maintenance/maintenance.queue";
+import { MUSICBRAINZ_QUEUE } from "../src/musicbrainz/musicbrainz.queue";
 
 // Removes every job and schedule from the test Redis (database 1), so no test sees another's work
 export async function emptyQueues() {

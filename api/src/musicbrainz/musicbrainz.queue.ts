@@ -1,7 +1,9 @@
 import { InjectQueue, Processor, WorkerHost } from "@nestjs/bullmq";
 import { Inject, Injectable } from "@nestjs/common";
 import { UnrecoverableError, type Job, type Queue } from "bullmq";
+import { eq } from "drizzle-orm";
 import { getArtistsByMbid } from "../../../server/cache/artists";
+import { mbArtists } from "../../../server/db/schema";
 import { MusicbrainzError, type MusicbrainzClient } from "../../../server/musicbrainz/client";
 import { DB, type Db } from "../db/db.module";
 
@@ -51,9 +53,14 @@ export class MusicbrainzProcessor extends WorkerHost {
   }
 
   async process(job: Job<WarmArtist>) {
+    const now = new Date();
     try {
       // One MusicBrainz request at most: the limiter counts jobs, so a job must not make several
-      await getArtistsByMbid({ db: this.db, musicbrainz: this.musicbrainz, now: new Date() }, [job.data.mbid]);
+      const found = await getArtistsByMbid({ db: this.db, musicbrainz: this.musicbrainz, now }, [job.data.mbid]);
+      // No match: MusicBrainz merged or deleted the artist since we stored it. Its stored data stays,
+      // marked as looked up now, so the hourly refresh moves on instead of asking about it every
+      // round (it stayed the oldest forever). Asked again in 30 days
+      if (!found.has(job.data.mbid)) await this.db.update(mbArtists).set({ infoFetchedAt: now }).where(eq(mbArtists.mbid, job.data.mbid));
     } catch (err) {
       // Thrown as it is, BullMQ tries again after the backoff; UnrecoverableError fails the job now
       if (isTemporary(err)) throw err;

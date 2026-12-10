@@ -8,7 +8,7 @@ import { mbArtists } from "../../server/db/schema";
 import { MusicbrainzError } from "../../server/musicbrainz/client";
 import { AppModule } from "../src/app.module";
 import { DB, type Db } from "../src/db/db.module";
-import { MUSICBRAINZ, MUSICBRAINZ_QUEUE, MusicbrainzJobs } from "../src/musicbrainz/musicbrainz.module";
+import { MUSICBRAINZ, MUSICBRAINZ_QUEUE, MusicbrainzJobs } from "../src/musicbrainz/musicbrainz.queue";
 import { emptyQueues } from "./queues";
 
 // The real queue (in Redis database 1, emptied before each test) and the real music_test database;

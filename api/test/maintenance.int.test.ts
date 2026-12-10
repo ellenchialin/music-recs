@@ -1,20 +1,21 @@
 import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import { Queue } from "bullmq";
-import { sql } from "drizzle-orm";
+import { Queue, type Job } from "bullmq";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { artistWarmRequests, mbArtists } from "../../server/db/schema";
 import { AppModule } from "../src/app.module";
 import { DB, type Db } from "../src/db/db.module";
-import { MAINTENANCE_QUEUE, MaintenanceProcessor, REFRESH_BATCH, scheduleMaintenance } from "../src/maintenance/maintenance.module";
-import { MUSICBRAINZ, MusicbrainzJobs } from "../src/musicbrainz/musicbrainz.module";
+import { MAINTENANCE_QUEUE, MaintenanceProcessor, REFRESH_BATCH, scheduleMaintenance } from "../src/maintenance/maintenance.queue";
+import { MUSICBRAINZ, MusicbrainzJobs, MusicbrainzProcessor } from "../src/musicbrainz/musicbrainz.queue";
 import { emptyQueues } from "./queues";
 
 // The real music_test and Redis; the MusicBrainz queue is a spy that records which artists it was
 // handed, so these tests look only at what the maintenance jobs decide
 
 const DAY = 24 * 3600 * 1000;
+const HOUR = 3600 * 1000;
 
 function spyJobs(opts: { slow?: boolean; fail?: boolean } = {}) {
   const warmed: string[] = [];
@@ -43,18 +44,18 @@ describe("the maintenance jobs", () => {
     await emptyQueues();
   });
 
-  async function start(jobs: ReturnType<typeof spyJobs>["jobs"]) {
+  async function start(jobs: ReturnType<typeof spyJobs>["jobs"], musicbrainz: object = {}) {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(MusicbrainzJobs)
       .useValue(jobs)
       .overrideProvider(MUSICBRAINZ)
-      .useValue({})
+      .useValue(musicbrainz)
       .compile();
     app = moduleRef.createNestApplication();
     await app.init();
     const db = app.get<Db>(DB);
     await db.execute(sql`truncate mb_artists cascade`);
-    return { db, maintenance: app.get(MaintenanceProcessor) };
+    return { db, maintenance: app.get(MaintenanceProcessor), processor: app.get(MusicbrainzProcessor) };
   }
 
   async function storeArtists(db: Db, artists: { mbid: string; infoFetchedAt: Date | null }[]) {
@@ -130,6 +131,40 @@ describe("the maintenance jobs", () => {
       await maintenance.refreshStale(now);
 
       expect(spy.warmed).toHaveLength(REFRESH_BATCH);
+    });
+
+    // From the review (S2): MusicBrainz answers 200 with no match for an artist merged or deleted
+    // since it was stored, so nothing was written and it stayed the oldest, every hour
+    it("tries an artist MusicBrainz no longer returns once, then moves on to the next stale ones", async () => {
+      const spy = spyJobs();
+      let lookups = 0;
+      const { db, maintenance, processor } = await start(spy.jobs, {
+        async getArtists() {
+          lookups++;
+          return new Map();
+        },
+      });
+      const now = new Date("2026-12-10T12:00:00Z");
+      const gone = Array.from({ length: REFRESH_BATCH }, (_, i) => ({ mbid: randomUUID(), infoFetchedAt: new Date(now.getTime() - (90 + i) * DAY) }));
+      const realStale = { mbid: randomUUID(), infoFetchedAt: new Date(now.getTime() - 31 * DAY) };
+      await storeArtists(db, [...gone, realStale]);
+
+      // Three hourly rounds, each followed by the MusicBrainz queue running what it was handed
+      const rounds: string[][] = [];
+      for (let hour = 0; hour < 3; hour++) {
+        spy.warmed.length = 0;
+        await maintenance.refreshStale(new Date(now.getTime() + hour * HOUR));
+        rounds.push([...spy.warmed]);
+        for (const mbid of spy.warmed) await processor.process({ data: { mbid } } as Job<{ mbid: string }>);
+      }
+
+      expect(rounds.map((r) => r.length)).toEqual([REFRESH_BATCH, 1, 0]);
+      expect(rounds[1]).toEqual([realStale.mbid]);
+      expect(lookups).toBe(REFRESH_BATCH + 1);
+      // Its stored name and tags stay; it's tried again when 30 days have passed
+      const [row] = await db.select().from(mbArtists).where(eq(mbArtists.mbid, gone[0]!.mbid));
+      expect(row).toMatchObject({ name: "Artist 0" });
+      expect(row!.infoFetchedAt!.getTime()).toBeGreaterThan(gone[0]!.infoFetchedAt.getTime());
     });
   });
 
