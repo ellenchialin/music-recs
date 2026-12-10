@@ -721,6 +721,6 @@ The shared TypeScript types in `shared/types/` still describe the same answers f
 
 **See it**:
 - `pnpm dev`, then open http://localhost:3000/openapi.json.
-- Paste that file into an OpenAPI viewer such as https://editor.swagger.io to browse it and try the calls.
+- Load it into https://editor.swagger.io with File → Import file → `public/openapi.json`, to browse it and try the calls. Importing the file beats copying the page: a copy that misses the end loses `components.schemas`, and every `$ref` then fails with "Could not resolve reference". The editor (5.11) reads 3.2 but doesn't draw `itemSchema` yet, so the three streams show as `text/event-stream` without their events.
 - Change a description in `server/contracts/collection.ts` and run `pnpm test:unit`: the snapshot test fails. `pnpm openapi` rewrites the file.
 - Delete `score` from `recommendationsResponse` and run `pnpm test:api`: the contract test fails with `Unrecognized key: "score"`, because the server still sends it.
