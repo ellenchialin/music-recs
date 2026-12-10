@@ -977,3 +977,13 @@ Reviewers: security-abuse, performance, abstraction-skeptic, eval-integrity; rul
 | P1 | The route's query (five ordered aggregates) takes about 86–117 ms, spills its sort to disk, and recomputes on every request; the log said 60 ms from a one-aggregate benchmark | Follow-up | Row 4 above corrected. Before Part 5b compares caching options, the bench measures the route's real query (now with the visitors join), or a `distinct on` rewrite |
 | K1 | `TrendingSong` duplicates the zod contract | Rejected | Same pattern as `SavedSong` in `collections.ts`; no service uses `z.infer` |
 | — | Unproven: cold start and HTTP latency, bundle, a planner switch on a young table, Neon load from repeated reads, `lastSavedAt` precision, `http:` URLs | Rejected: no evidence | None |
+
+## 2026-12-10 · Part 5b: trending, cheaper
+
+| # | Question | Decision | Status | Why |
+|---|---|---|---|---|
+| 1 | Measure the route's real query (review P1) | The bench now runs `trendingQuery` itself. With the day-old rule's visitors join it took 391 ms, reading every visitor and collection, and growing with the site's age | Done | The earlier 60 ms came from a copy with one aggregate |
+| 2 | Keep the day-old rule (review S1, rule 1)? | Removed. Keeping it fast needed the visitor's creation time copied onto each save, with three migrations. The `newVisitor` limit stays: 20 new visitors an hour per address, which also stops filling the database | Adopted | Side project, few users; the list can only show real songs from the server's cache, so stuffing it costs us little. Rule 1 and its cost are recorded here if abuse appears |
+| 3 | Query shape | Count first, then the latest copy of the ten winners only (`lateral`), instead of five `array_agg` over every song in the window: about 30–37 ms instead of about 110 at a million saves, no sort spilled to disk | Adopted | Measured |
+| 4 | Recompute once a minute: CDN, a worker's snapshot table, or a Redis sorted set | CDN: `public, max-age=0, s-maxage=60, stale-while-revalidate=300`, set in the handler on success only (a test checks a 429 isn't cached) | Adopted | One header does what the snapshot table would, without a table, a schedule or waiting for the worker's deployment; Redis pays off with many writes and a live order, neither true here |
+| 5 | Move the search cache (Nitro's in-memory `defineCachedFunction`) to Redis or the CDN | Neither yet | Deferred | No measured problem: a cold instance repeats a MusicBrainz call at most. A CDN header for search would need a successful search in the API tests, which point MusicBrainz at a closed port; revisit with Part 6's deployment if misses show up |

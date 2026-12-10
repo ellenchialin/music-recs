@@ -91,7 +91,7 @@ Every result is tagged with an `algo_version`.
 - Each recommendation card has one Save/Saved toggle, like follow/unfollow. Saved songs go into one list per visitor, "Saved", at most 20 songs and one per artist, in the order they were saved (no reordering yet). The limits are database constraints and may be raised later.
 - The client sends only the artist's MBID; the server copies the song (title, preview, cover, iTunes ID) from its own cache. An artist without a cached song can't be saved.
 - Saving a saved song or removing a missing one succeeds and changes nothing. Reading never creates the visitor cookie.
-- Trending (`GET /api/trending`): the 10 songs saved most in the last 7 days, over all visitors, each saved by at least two visitors and still saved. A save counts only if its visitor existed a day before it, and one address can make at most 20 new visitors an hour: a visitor is only a cookie, so this keeps one script from posing as a crowd. Most saves first; a tie goes to the song saved most recently. No page shows it yet (backend plan Part 7).
+- Trending (`GET /api/trending`): the 10 songs saved most in the last 7 days, over all visitors, each saved by at least two visitors and still saved. One address can make at most 20 new visitors an hour: a visitor is only a cookie, so this keeps one script from posing as a crowd. The list is the same for everyone and may be a minute old (cached at the CDN). Most saves first; a tie goes to the song saved most recently. No page shows it yet (backend plan Part 7).
 
 ## Anonymous identity and privacy
 

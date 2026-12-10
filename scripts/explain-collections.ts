@@ -2,8 +2,10 @@
 // query's plan and time with and without the index meant to serve it. "Without" drops the index
 // inside a transaction that is rolled back, so the schema never really changes.
 // Run with `pnpm db:explain-collections` (needs `pnpm db:up`)
+import { PgDialect } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 import { z } from "zod";
+import { trendingQuery } from "../server/services/trending";
 import { prepareDatabase } from "../tests/setup/db-global-setup";
 
 const env = z
@@ -17,7 +19,7 @@ class Rollback extends Error {}
 const VISITORS = 100_000;
 const ITEMS_PER_COLLECTION = 10;
 // Bumped when the seed changes, so an older music_bench is seeded again
-const SEED_VERSION = "4: popular songs, saves over 90 days, stored in time order";
+const SEED_VERSION = "5: popular songs, saves over 90 days, stored in time order";
 
 await prepareDatabase(env.BENCH_DATABASE_URL);
 const sql = postgres(env.BENCH_DATABASE_URL, { max: 1, onnotice: () => {} });
@@ -40,16 +42,10 @@ try {
     tx`explain (analyze, buffers) delete from visitors where id = ${visitorId}`,
   );
 
+  // The route's own query, not a copy: an earlier copy measured one aggregate where the route had five
+  const trending = new PgDialect().sqlToQuery(trendingQuery(new Date(Date.now() - 7 * 24 * 3600 * 1000)));
   await compare("Trending: the songs saved most in the last 7 days", ["collection_items_added_at"], (tx) =>
-    tx`explain (analyze, buffers)
-      select itunes_id, count(*)::int as saves, max(added_at) as last_saved_at,
-             (array_agg(title order by added_at desc))[1] as title
-      from collection_items
-      where added_at >= now() - interval '7 days'
-      group by itunes_id
-      having count(*) >= 2
-      order by saves desc, last_saved_at desc, itunes_id
-      limit 10`,
+    tx.unsafe(`explain (analyze, buffers) ${trending.sql}`, trending.params as postgres.ParameterOrJSON<never>[]),
   );
 } finally {
   await sql.end();

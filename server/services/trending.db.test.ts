@@ -14,18 +14,12 @@ beforeEach(async () => {
   await db.execute(sql`truncate visitors cascade`);
 });
 
-// `count` visitors, each with their own collection, save song `itunesId` `ago` ms before now. Each
-// visitor was created `visitorAge` before the save (two days unless given). The iTunes ID doubles as
-// a readable song number in assertions
-async function saved(
-  itunesId: number,
-  count: number,
-  ago: number,
-  song: { title?: string; previewUrl?: string; visitorAge?: number } = {},
-) {
+// `count` visitors, each with their own collection, save song `itunesId` `ago` ms before now.
+// The iTunes ID doubles as a readable song number in assertions
+async function saved(itunesId: number, count: number, ago: number, song: { title?: string; previewUrl?: string } = {}) {
   for (let i = 0; i < count; i++) {
     const visitorId = randomUUID();
-    await db.insert(visitors).values({ id: visitorId, createdAt: new Date(now.getTime() - ago - (song.visitorAge ?? 2 * DAY)) });
+    await db.insert(visitors).values({ id: visitorId });
     const [collection] = await db.insert(collections).values({ visitorId, name: "Saved" }).returning();
     await db.insert(collectionItems).values({
       collectionId: collection!.id,
@@ -66,15 +60,6 @@ describe("getTrending", () => {
   it("leaves out a song only one visitor saved", async () => {
     await saved(1, 1, HOUR);
     await saved(2, 2, HOUR);
-
-    expect(await songs()).toEqual([[2, 2]]);
-  });
-
-  // From the review (S1): each cookieless save makes a new visitor, so one script could otherwise
-  // be a crowd. A day's wait makes fresh cookies worthless for stuffing the list
-  it("doesn't count saves by visitors created less than a day before they saved", async () => {
-    await saved(1, 5, HOUR, { visitorAge: 23 * HOUR });
-    await saved(2, 2, HOUR, { visitorAge: 25 * HOUR });
 
     expect(await songs()).toEqual([[2, 2]]);
   });

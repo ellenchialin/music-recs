@@ -25,22 +25,20 @@ test.beforeEach(async () => {
   await sql`delete from rate_limits where key like 'collection:%' or key like 'trending:%' or key like 'newVisitor:%'`;
 });
 
-test("a song two day-old visitors saved this week is trending, in the documented shape", async ({ playwright, request }) => {
-  const [artist, other] = await cachedArtists(2);
+test("a song two visitors saved this week is trending, in the documented shape", async ({ playwright, request }) => {
+  const [artist] = await cachedArtists(1);
   for (let i = 0; i < 2; i++) {
-    // Each request context has its own cookie jar: a first save makes the visitor, then the
-    // visitor is aged a day, as a returning listener would be
+    // Each request context has its own cookie jar: a new visitor each time
     const visitor = await playwright.request.newContext({ baseURL: test.info().project.use.baseURL });
-    expect((await visitor.put(`/api/collection/songs/${other!.mbid}`)).status()).toBe(200);
-    const { cookies } = await visitor.storageState();
-    const visitorId = cookies.find((c) => c.name === "visitor_id")!.value;
-    await sql`update visitors set created_at = now() - interval '2 days' where id = ${visitorId}`;
     expect((await visitor.put(`/api/collection/songs/${artist!.mbid}`)).status()).toBe(200);
     await visitor.dispose();
   }
 
-  const trending = await jsonOf(await request.get("/api/trending"), trendingResponse);
+  const res = await request.get("/api/trending");
+  const trending = await jsonOf(res, trendingResponse);
 
   const song = trending.songs.find((s) => s.itunesId === artist!.itunesId);
   expect(song?.saves).toBeGreaterThanOrEqual(2);
+  // The same list for everyone: the CDN keeps it a minute, browsers don't
+  expect(res.headers()["cache-control"]).toBe("public, max-age=0, s-maxage=60, stale-while-revalidate=300");
 });

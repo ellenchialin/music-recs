@@ -801,30 +801,45 @@ The schedules are registered in `main.ts`, not in a module: the tests build the 
 
 > **Frontend analogy**: `songs.filter(s => s.addedAt >= weekAgo)` then a `reduce` into counts per song, then `sort` and `slice(0, 10)`. An index can only speed up the `filter`: it finds this week's rows without walking the whole array. The `reduce` and the `sort` still touch every row it finds.
 
-**The query** (`server/services/trending.ts`): `WHERE added_at >= now - 7 days`, `GROUP BY itunes_id`, `HAVING count(*) >= 2`, `ORDER BY saves desc, last saved desc, itunes_id`, `LIMIT 10`. Each saved row is one visitor's save: one collection per visitor and a song at most once in it, so `count(*)` counts visitors. The title and preview come from the latest save (`(array_agg(title order by added_at desc))[1]`), because the song cache may have refreshed between saves.
+**The query** (`server/services/trending.ts`): `WHERE added_at >= now - 7 days`, `GROUP BY itunes_id`, `HAVING count(*) >= 2`, `ORDER BY saves desc, last saved desc, itunes_id`, `LIMIT 10`. Each saved row is one visitor's save: one collection per visitor and a song at most once in it, so `count(*)` counts visitors. The title and preview come from the latest save, because the song cache may have refreshed between saves. The query counts first and only then looks up those details for the ten winners (a `lateral` join): taking them for every song in the window with `array_agg` sorted all 78,000 rows and spilled to disk, about 110 ms against about 35.
 
 **Measured** (`pnpm db:explain-collections`: a million saved songs over 90 days, a few songs saved by thousands, 78,000 saves in the last week):
 
 | | Pages read | Time |
 |---|---|---|
-| Index on `added_at` | 1,550 | about 55–63 ms |
-| No index (a parallel scan of the whole table) | 14,372 | about 96–102 ms |
+| Index on `added_at` | 1,370 | about 30–37 ms |
+| No index | 28,000–157,000 | about 190–860 ms |
+
+The script runs the route's own SQL (`trendingQuery`), not a copy: an earlier copy measured one aggregate where the route had five, and logged a number the route never reached.
 
 **What the numbers say:**
-- **The index cuts the pages read by about nine times, but the time only by a third.** Finding this week's rows is cheap with the index. Grouping 78,000 rows and sorting them is not, and no index removes that. With the default `work_mem`, the sort even spills to disk ("external merge").
+- **The index does two jobs.** It finds this week's rows, and it finds each winner's latest copy (`added_at = last_saved_at`). Without it, each of the ten lookups walks the whole table, which is why "no index" swings so widely. Grouping 78,000 rows is left, and no index removes that.
 - **The index helps only because rows arrive in time order.** This week's saves were appended last, so they sit together on disk. With the same rows stored in random order, the index still finds 78,000 rows, but they are spread over almost every page, and it read nearly as many pages as the full scan. Postgres tracks this as the column's *correlation* (`pg_stats.correlation`), and the planner uses it.
 - **Why only `(added_at)`, not `(added_at, itunes_id)`**: a second column helps only if the query could be answered from the index alone (an index-only scan). This one also needs the title, preview and cover from each row, so it reads the table anyway, and the bigger index would only cost more on every save.
-- **On Neon, pages matter more than local milliseconds**: a page not in memory comes from remote storage. Reading 1,550 pages instead of 14,372 is the real saving.
-- **About 50 ms is left, on every request**, for a list that changes slowly. Computing it once a minute instead of per request is Part 5b's question: a cached answer, a table the worker fills, or a Redis sorted set.
+- **On Neon, pages matter more than local milliseconds**: a page not in memory comes from remote storage.
+- **About 35 ms is left, on every request**, for a list that is the same for everyone and changes slowly. So it is computed about once a minute instead (below).
 
 **Two traps the measurement fell into first** (worth knowing for any benchmark):
 - **A seed that wasn't random.** `cross join lateral (select random() …)` that doesn't refer to the outer row gets cached by Postgres (a "Memoize" node), so every collection got the same ten songs at the same ten times. The first numbers measured that, not reality. Fixed by calling `random()` in the select list. Always check the seeded data (`count(distinct …)`, `min`/`max`) before trusting a plan.
 - **"Without the index" that still had an index.** A constraint added later, `collection_items_artist (collection_id, artist_mbid)`, also starts with `collection_id`, so dropping the other two left the planner a third way in. The script now drops all three.
 
-**Counting people without accounts** (found by the review): a visitor is just a cookie, and a save without one makes a new visitor. So "saved by 2 visitors" meant "2 requests without a cookie", and one script took #1 in a second. Two rules now make a fake crowd expensive, without storing anything new about anyone:
-- A save counts only if its visitor was at least a day old when saving (`visitors.created_at`). Fresh cookies are worthless for the list.
-- One address may make at most 20 new visitors an hour (`newVisitor` rate limit), so aging a crowd for tomorrow is capped at 480 a day per address.
+**Counting people without accounts** (found by the review): a visitor is just a cookie, and a save without one makes a new visitor. So "saved by 2 visitors" meant "2 requests without a cookie", and one script took #1 in a second. This is the "Sybil" problem (one person posing as many); without accounts there is no full defense, only cost.
+- **Kept**: one address may make at most 20 new visitors an hour (`newVisitor` rate limit). It also stops a script from filling the database with visitors.
+- **Tried and removed**: counting a save only if its visitor was a day old. It needed a join over every visitor ever, about 390 ms and growing with the site's age, or a copied column and three migrations. For a side project whose list can only show real songs (titles and links come from the server's cache, never from the request), the risk didn't pay for that.
 
-This is the "Sybil" problem (one person posing as many). Without accounts or stored identity there is no full defense, only cost: someone with many addresses can still get through.
+**Computing it once a minute: the CDN** (Part 5b). Three ways to stop recomputing a shared, slow-changing answer per request:
 
-**See it**: `pnpm db:explain-collections` prints both plans. `curl localhost:3000/api/trending` answers the list, empty until two day-old visitors save the same song.
+| | CDN cache (chosen) | Snapshot table the worker writes | Redis sorted set |
+|---|---|---|---|
+| How | `Cache-Control: public, max-age=0, s-maxage=60, stale-while-revalidate=300` | A job writes the top 10 every minute; the route reads 10 rows | `ZINCRBY` on save, a set per day for the 7-day window |
+| Database load | About once a minute per region | Once a minute, plus 10 rows per request | Almost none |
+| Costs | One header | A table, a migration, a schedule, and the worker deployed first | Redis in Nitro, day buckets, removing on unsave |
+| Fits when | Everyone gets the same answer | The result is expensive and many routes read it | Writes are many and the order must be live |
+
+> **Frontend analogy**: `s-maxage` is like caching a `fetch` in a service worker, but in the CDN, shared by every visitor; `stale-while-revalidate` is SWR's "show the old data, refetch in the background".
+
+- `max-age=0` is for the browser (ask again each time), `s-maxage` for shared caches (the CDN). A request the CDN answers never reaches Nitro, so it skips the rate limit's write too.
+- **Set only on success, in the handler**, not in `routeRules`: a 429 is one address's answer, and cached at the CDN it would reach everyone for a minute. A test checks that a 429 carries no public cache header.
+- Redis would earn its place with many writes and a live order (a game's leaderboard). Here it would be Redis for its own sake.
+
+**See it**: `pnpm db:explain-collections` prints both plans. `curl -i localhost:3000/api/trending` answers the list with its `cache-control` header, empty until two visitors save the same song. (Locally nothing caches it: the CDN exists only on Vercel.)
