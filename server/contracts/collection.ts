@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { mbid } from "../services/recommendations-query";
+import { mbid } from "./recommendations";
 
 // What the /api/collection routes take and answer. The routes validate requests with these, the
 // OpenAPI document (public/openapi.json) is built from them, and the API tests check real answers

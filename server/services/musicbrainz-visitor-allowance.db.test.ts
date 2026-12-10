@@ -6,7 +6,7 @@ import { createMusicbrainzClient } from "../musicbrainz/client";
 import { searchArtistSuggestions } from "./artist-search";
 import { visitorMusicbrainzFetch } from "./external-budget";
 import { RATE_LIMITS, hitRateLimit } from "./rate-limit";
-import { previewsQuery } from "./recommendations-query";
+import { previewsQuery } from "../contracts/recommendations";
 import { streamPreviews } from "./recommendations";
 
 // Found by the phase 5 review (S1, S2): one visitor, inside their own route limits, could spend the

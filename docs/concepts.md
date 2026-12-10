@@ -696,18 +696,22 @@ The worker already has one (section 23). The public API is Nitro's, so the docum
 |---|---|---|
 | Validate requests | The route: `collectionSongParams.parse(...)` | Bad input gets 400 before any code runs |
 | Write the document | `server/openapi/document.ts`: `z.toJSONSchema()` for each schema | The document describes exactly what is validated |
-| Check real answers | `tests/api/*.api.spec.ts`: `collectionResponse.parse(await res.json())` | What the server really sends matches the document |
+| Check real answers | `tests/api/*.api.spec.ts`: `jsonOf(res, recommendationsResponse)` and `eventsOf(res, previewEvents)` in `tests/api/contract.ts` | What the server really sends matches the document |
 
-The third use is a **contract test**. Types alone can't catch drift: a service that starts returning an extra field still compiles. Its answer, though, fails `z.strictObject()` in the test. That is how the document stays honest.
+The third use is a **contract test**: one real request per route against the E2E build. Types alone can't catch drift: a service that starts returning an extra field still compiles. Its answer, though, fails `z.strictObject()` in the test. That is how the document stays honest. (The E2E build can't reach MusicBrainz, so `/api/artists/search` is only checked for its 502. Its 200 has the same schema as `/api/artists/known`, which is checked.)
+
+The shared TypeScript types in `shared/types/` still describe the same answers for the pages. The contract tests keep the two in step: a type that changes changes what the server sends, and the strict schema notices.
 
 **Input and output.** `z.toJSONSchema(schema, { io: "input" })` describes what a *client sends*, before zod's transforms (`?seed=` as one ID or several). `io: "output"` describes what the *server sends*. Requests use input and answers use output.
 
 **Three tests keep the document true** (`server/openapi/document.test.ts`):
-- It is a valid OpenAPI 3.1 document: `@readme/openapi-parser` checks it.
-- Every file under `server/api/` has an operation. The test reads the folder, so a new route can't be forgotten. Routes not documented yet are listed by name, and that list may only shrink.
+- It is a valid OpenAPI 3.2 document: `@readme/openapi-parser` checks it.
+- Every file under `server/api/` has an operation. The test reads the folder, so a new route can't be forgotten.
 - It matches the committed `public/openapi.json`, a file snapshot as in section 23. If a contract changes and nobody runs `pnpm openapi`, CI fails.
 
-**3.1 rather than 3.0.** OpenAPI 3.1 uses standard JSON Schema, which is what zod emits. 3.0 has its own dialect (`nullable: true` instead of `type: ["string", "null"]`). Nest's Swagger module still writes 3.0, which is why section 23 converts to it.
+**Streams: why 3.2.** Three routes answer with Server-Sent Events, not one JSON value: `event: preview` then `data: {...}`, again and again. OpenAPI 3.1 can only say "a text/event-stream". 3.2 (September 2025) adds `itemSchema`, which describes *one item* of a stream. Here each item is one of the route's events: `{ event: "preview", data: <JSON> }`, with `contentSchema` saying what the JSON holds. In zod, a stream's contract is a map from event name to schema (`previewEvents`). The API test splits the real stream into events and fails on any event the map doesn't name.
+
+**3.x rather than 3.0.** OpenAPI 3.1 and later use standard JSON Schema, which is what zod emits. 3.0 has its own dialect (`nullable: true` instead of `type: ["string", "null"]`). Nest's Swagger module still writes 3.0, which is why section 23 converts to it. Tools are still catching up with 3.2: a viewer that doesn't know `itemSchema` may show the streams without their events.
 
 **Alternatives**:
 - **Design-first**: write the YAML by hand, then generate code from it. Good when several teams agree on an API before anyone builds it. Here one person writes both sides, and code-first can't drift.
@@ -717,5 +721,6 @@ The third use is a **contract test**. Types alone can't catch drift: a service t
 
 **See it**:
 - `pnpm dev`, then open http://localhost:3000/openapi.json.
-- Paste that file into https://editor.swagger.io to browse it and try the calls.
+- Paste that file into an OpenAPI viewer such as https://editor.swagger.io to browse it and try the calls.
 - Change a description in `server/contracts/collection.ts` and run `pnpm test:unit`: the snapshot test fails. `pnpm openapi` rewrites the file.
+- Delete `score` from `recommendationsResponse` and run `pnpm test:api`: the contract test fails with `Unrecognized key: "score"`, because the server still sends it.

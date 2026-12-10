@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_DESCRIPTION_LENGTH, type SuggestedArtist } from "../../shared/types/describe";
+import type { SuggestedArtist } from "../../shared/types/describe";
 
 // The taste agent's tools, how each step is shown on the page, and the check on its final answer.
 // The agent may only suggest artists its lookups returned, by MBID: that keeps every suggestion a
@@ -117,9 +117,6 @@ const suggestion = z.object({
     .min(1)
     .max(MAX_SUGGESTED),
 });
-
-// POST /api/describe { description }
-export const describeRequest = z.object({ description: z.string().trim().min(1).max(MAX_DESCRIPTION_LENGTH) });
 
 // The final answer, or an error to hand back to the model so it can try again
 export function checkSuggestion(

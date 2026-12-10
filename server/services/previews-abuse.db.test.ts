@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../db/client";
 import { RATE_LIMITS, hitRateLimit } from "./rate-limit";
-import { previewsQuery } from "./recommendations-query";
+import { previewsQuery } from "../contracts/recommendations";
 import { streamPreviews } from "./recommendations";
 
 const db = getDb();

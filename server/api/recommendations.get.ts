@@ -3,7 +3,7 @@ import { logIfUpstreamFailure } from "../utils/upstream-error";
 import { musicDeps } from "../services/clients";
 import { enforceRateLimit, visitorKey } from "../services/rate-limit";
 import { SeedNotFoundError, getRecommendations } from "../services/recommendations";
-import { recommendationsQuery } from "../services/recommendations-query";
+import { recommendationsQuery } from "../contracts/recommendations";
 
 // GET /api/recommendations?seed=<mbid>&seed=<mbid> (&exclude=<mbid>… when exploring,
 // &popularity=obscure|mainstream for the slider).

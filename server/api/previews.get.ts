@@ -1,7 +1,7 @@
 import { musicDeps } from "../services/clients";
 import { enforceRateLimit, visitorKey } from "../services/rate-limit";
 import { streamPreviews, type PreviewEvent } from "../services/recommendations";
-import { previewsQuery } from "../services/recommendations-query";
+import { previewsQuery } from "../contracts/recommendations";
 
 // GET /api/previews?artist=<mbid>&artist=<mbid> → a Server-Sent Events stream: "preview" { mbid,
 // track, preview } for each artist as its lookup finishes, then "done". The recommendations list

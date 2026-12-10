@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { artistQuery } from "../../contracts/artists";
 import { getDb } from "../../db/client";
 import { MusicbrainzError, type MusicbrainzClient } from "../../musicbrainz/client";
 import { logIfUpstreamFailure } from "../../utils/upstream-error";
@@ -10,7 +10,6 @@ import type { Suggestion } from "../../../shared/utils/suggestion-match";
 
 // GET /api/artists/search?q=jungle → [{ name, mbid, disambiguation, listeners }] for the seed
 // autocomplete and for choosing the artist an old name-only link meant
-const query = z.object({ q: z.string().trim().min(1).max(100) });
 
 // Cached for a day by the normalized text: MusicBrainz allows one request a second for the whole
 // site. Only the search is cached, not the route: a cached route would skip the rate limit on hits
@@ -25,7 +24,7 @@ const cachedSearch = defineCachedFunction(
 export default defineEventHandler(async (event) => {
   // Cache hits count too: the limit is on calling this API
   await enforceRateLimit(event, "search");
-  const { q } = await getValidatedQuery(event, (input) => query.parse(input));
+  const { q } = await getValidatedQuery(event, (input) => artistQuery.parse(input));
   try {
     return await cachedSearch(q, getMusicbrainzClient(visitorKey(event)));
   } catch (err) {

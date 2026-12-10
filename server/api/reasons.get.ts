@@ -1,7 +1,7 @@
 import { getReasonsWriter, musicDeps } from "../services/clients";
 import { enforceRateLimit, visitorKey } from "../services/rate-limit";
 import { streamReasons, type ReasonsEvent } from "../services/reasons";
-import { reasonsQuery } from "../services/recommendations-query";
+import { reasonsQuery } from "../contracts/recommendations";
 
 // GET /api/reasons?seed=…&exclude=…&popularity=…&first=… → a Server-Sent Events stream, the same
 // query as /api/recommendations (MBIDs). Events: "reason" { artist, mbid, reason } for each record, cached ones

@@ -1,15 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type APIResponse } from "@playwright/test";
 import postgres from "postgres";
 import { collectionResponse } from "../../server/contracts/collection";
-import { errorResponse } from "../../server/contracts/error";
 import { E2E_DATABASE_URL } from "../e2e/outside-world";
+import { expectError, jsonOf } from "./contract";
 
 // Integration tests for /api/collection: real HTTP against the production build, the music_e2e
 // database seeded by tests/e2e/global-setup.ts, and the real cookie, CSRF and rate-limit code.
 // Each test's `request` has its own cookie jar, so each test is a new anonymous visitor.
-// Every answer is also checked against the contract public/openapi.json is built from, so the
-// document can't drift from what the server really sends
+// Every answer is also checked against its contract (./contract.ts)
 
 const sql = postgres(E2E_DATABASE_URL, { max: 1, onnotice: () => {} });
 let artists: { mbid: string; itunesId: number }[] = [];
@@ -36,17 +35,8 @@ test.afterAll(async () => {
 const save = (request: APIRequestContext, artistMbid: string, headers?: Record<string, string>) =>
   request.put(`/api/collection/songs/${artistMbid}`, { headers });
 const unsave = (request: APIRequestContext, artistMbid: string) => request.delete(`/api/collection/songs/${artistMbid}`);
-type Response = Awaited<ReturnType<APIRequestContext["get"]>>;
-// The body of a 200, as the contract describes it (strict: an undocumented field fails)
-const collectionOf = async (response: Response) => {
-  expect(response.status()).toBe(200);
-  return collectionResponse.parse(await response.json());
-};
-const songIds = async (response: Response) => (await collectionOf(response)).songs.map((s) => s.itunesId);
-const expectError = async (response: Response, status: number) => {
-  expect(response.status()).toBe(status);
-  expect(errorResponse.parse(await response.json()).statusCode).toBe(status);
-};
+const collectionOf = (response: APIResponse) => jsonOf(response, collectionResponse);
+const songIds = async (response: APIResponse) => (await collectionOf(response)).songs.map((s) => s.itunesId);
 
 test("an empty collection for a visitor without a cookie, and no cookie is set by reading", async ({ request }) => {
   const res = await request.get("/api/collection");

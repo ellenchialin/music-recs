@@ -24,36 +24,20 @@ function documentedRoutes(doc: ReturnType<typeof buildOpenApiDocument>): string[
     .sort();
 }
 
-// Routes Part 3b will document. The list may only shrink
-const NOT_DOCUMENTED_YET = [
-  "GET /api/artists/known",
-  "GET /api/artists/search",
-  "GET /api/previews",
-  "GET /api/reasons",
-  "GET /api/recommendations",
-  "GET /api/stats",
-  "POST /api/blind-tests",
-  "POST /api/blind-tests/{id}/ratings",
-  "POST /api/describe",
-];
-
 describe("the OpenAPI document of the Nitro API", () => {
   const doc = buildOpenApiDocument();
 
-  it("is a valid OpenAPI 3.1 document", async () => {
+  it("is a valid OpenAPI 3.2 document", async () => {
     // Checks the JSON as the file has it (a copy: the parser resolves $refs in place)
     const result = await validate(JSON.parse(JSON.stringify(doc)));
 
     expect(result.valid ? [] : result.errors).toEqual([]);
-    expect(doc.openapi).toBe("3.1.0");
+    // 3.2: the first version that can describe each event of a Server-Sent Events stream
+    expect(doc.openapi).toBe("3.2.0");
   });
 
-  it("documents every route under server/api, apart from the ones not done yet", () => {
-    const documented = documentedRoutes(doc);
-
-    expect([...documented, ...NOT_DOCUMENTED_YET].sort()).toEqual(routesOnDisk());
-    // A route that gets documented leaves the list
-    expect(documented.filter((route) => NOT_DOCUMENTED_YET.includes(route))).toEqual([]);
+  it("documents every route under server/api", () => {
+    expect(documentedRoutes(doc)).toEqual(routesOnDisk());
   });
 
   it("puts the artist in the toggle's path and answers with the whole collection", () => {
@@ -64,6 +48,31 @@ describe("the OpenAPI document of the Nitro API", () => {
     ]);
     expect(put?.responses[200]?.content?.["application/json"]?.schema).toEqual({ $ref: "#/components/schemas/Collection" });
     expect(Object.keys(put?.responses ?? {}).sort()).toEqual(["200", "400", "403", "409", "422", "429"]);
+  });
+
+  it("takes the list's query as the page sends it: one seed or several", () => {
+    const parameters = doc.paths["/api/recommendations"]?.get?.parameters ?? [];
+
+    expect(parameters.map(({ name, in: where, required }) => ({ name, in: where, required }))).toEqual([
+      { name: "seed", in: "query", required: true },
+      { name: "exclude", in: "query", required: false },
+      { name: "popularity", in: "query", required: false },
+    ]);
+  });
+
+  it("describes a JSON request body", () => {
+    const body = doc.paths["/api/blind-tests"]?.post?.requestBody;
+
+    expect(body?.required).toBe(true);
+    expect(body?.content["application/json"]?.schema).toMatchObject({ properties: { seeds: { type: "array" } }, required: ["seeds"] });
+  });
+
+  it("describes each event a stream can send, and the JSON in its data", () => {
+    const stream = doc.paths["/api/previews"]?.get?.responses[200]?.content?.["text/event-stream"];
+    const events = (stream?.itemSchema?.oneOf ?? []) as { properties: { event: { const: string }; data: { contentMediaType: string } } }[];
+
+    expect(events.map((e) => e.properties.event.const)).toEqual(["preview", "done"]);
+    expect(events.every((e) => e.properties.data.contentMediaType === "application/json")).toBe(true);
   });
 
   it("says which routes read the visitor cookie and that it is optional", () => {

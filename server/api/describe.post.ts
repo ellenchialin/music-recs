@@ -1,8 +1,8 @@
+import { describeRequest } from "../contracts/describe";
 import { getTasteModel, musicDeps } from "../services/clients";
 import { enforceRateLimit, visitorKey } from "../services/rate-limit";
 import { runTasteAgent, type TasteAgentEvent } from "../services/taste-agent";
 import { assertSameOrigin } from "../services/visitor";
-import { describeRequest } from "../utils/taste-agent";
 
 // POST /api/describe { description } → a Server-Sent Events stream of the taste agent's work:
 // "step" { id, label, status, summary? } as each lookup starts and ends, then "suggestion"

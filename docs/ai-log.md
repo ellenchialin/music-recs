@@ -907,5 +907,15 @@ Junior full-stack listings ask for NestJS/Express with a layered API and OpenAPI
 | 1 | How to describe the routes | Not Nitro's `defineRouteMeta` (the plan's idea): it reads its argument as a literal at build time, so imported zod schemas come out empty. Instead, the shapes go in `server/contracts/`; the routes validate with them, `server/openapi/document.ts` builds the document from them | Adopted | One description per shape; a second copy in JSON Schema would drift |
 | 2 | How to keep the document honest | API tests parse real answers with the contract's strict schemas; a unit test checks every file in `server/api/` is documented and the document is valid OpenAPI 3.1 (`@readme/openapi-parser`, dev only) | Adopted | Types can't catch an extra field; a real answer can |
 | 3 | Where the document lives | `public/openapi.json`: a committed file snapshot, served as a static file | Adopted | No route, no rate limit, nothing to run; CI fails when it is stale |
-| 4 | OpenAPI version | 3.1, which is plain JSON Schema, what zod emits | Adopted | The worker stays on 3.0 because Nest's Swagger module writes 3.0 |
+| 4 | OpenAPI version | 3.1, which is plain JSON Schema, what zod emits (3.2 since Part 3b) | Adopted | The worker stays on 3.0 because Nest's Swagger module writes 3.0 |
 | 5 | Scope | Part 3a: the builder and the three collection routes. Part 3b: the other nine, listed in the test | Adopted | One part at a time |
+
+## 2026-12-10 · Part 3b: the other nine routes in the OpenAPI document
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | How to describe the three Server-Sent Events streams | OpenAPI 3.2's `itemSchema`: each item is one event, `{ event, data }`, with `contentSchema` for the JSON in data. In zod, a stream's contract maps event names to schemas | Adopted | 3.1 can only say "text/event-stream"; the validator checks 3.2 for real (it rejects an invalid 3.2 document) |
+| 2 | Where every route's schemas live | `server/contracts/`: `services/recommendations-query.ts` moves there (as `contracts/recommendations.ts`), with `describeRequest` and the schemas that were inline in route files | Adopted | One place to look for what the API takes and answers |
+| 3 | Keep `shared/types/` next to the zod contracts? | Keep them: the pages import them. The API contract tests catch drift between the two at runtime, since the strict schemas reject anything the server sends that they don't name | Adopted | Deriving the shared types from zod would touch every page; a type-equality test is the next step if they drift |
+| 4 | Contract tests for routes that need Claude or MusicBrainz | Check what the E2E build can really answer: the reasons and vibe streams stop with `off`, the MusicBrainz search answers 502. The search's 200 shares the schema checked through `/api/artists/known` | Adopted | Tests never call the real APIs or Claude |
+| 5 | The new Taste Check contract test broke the browser Taste Check test | Its round rated 5, 3, 1 into everyone's stats while the browser test, running alongside, expected both averages at 4.0. The API test now rates 4, 4, 4, which leaves the averages where they were in either order | Adopted | Tests that share one database share its totals: a parallel test may only add what can't change them |
