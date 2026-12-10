@@ -12,11 +12,4 @@ export default withNuxt(
       ],
     },
   },
-  {
-    files: ["api/**/*.ts"],
-    rules: {
-      // Nest modules are empty classes on purpose: the @Module decorator holds the content
-      "@typescript-eslint/no-extraneous-class": ["error", { allowWithDecorator: true }],
-    },
-  },
 );

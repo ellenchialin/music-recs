@@ -1,3 +1,0 @@
-packages:
-  # The NestJS service for collections and trending; the Nuxt app stays at the root
-  - api

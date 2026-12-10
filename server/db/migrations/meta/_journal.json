@@ -134,6 +134,13 @@
       "when": 1796882588197,
       "tag": "0018_artist_warm_request_retries",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796891848401,
+      "tag": "0019_drop_artist_warm_requests",
+      "breakpoints": true
     }
   ]
 }

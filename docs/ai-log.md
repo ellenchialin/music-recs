@@ -1007,3 +1007,14 @@ Reviewers: security-abuse, performance, abstraction-skeptic, eval-integrity; rul
 | S2 | `warmNext` keeps its transaction and row lock open for the whole MusicBrainz call (an `idle in transaction` connection while waiting), and the MusicBrainz client has no fetch timeout, so a hung call stalls the loop | Follow-up | With Part 6's Neon decision: claim the row by moving `run_after` (a lease), commit, call MusicBrainz, then settle it; add `AbortSignal.timeout` to the client. Worker-only: one connection of 10, no visitor path |
 | K1 | `WarmModule` has one provider and one importer | Rejected | One module per feature, like `DbModule` and `HealthModule` |
 | — | Unproven: two workers doubling the pace (row 3 accepts one worker), no index for the poll query (a few hundred rows), cache writes outside the transaction (idempotent, as before) | Rejected | None |
+
+## 2026-12-10 · Part 6 replaced: no worker at all
+
+| # | Question | Decision | Status | Why |
+|---|---|---|---|---|
+| 1 | Where to host the worker (Render, Fly.io, a GitHub Actions schedule) | None: `api/` is deleted (NestJS, its tests, `api/openapi.json`, the CI job, the pnpm workspace) | Adopted | Both its jobs fall back to the read-through cache Nitro already has: a busy seed is looked up again by the next request that reads it (new test in `recommendations.db.test.ts`), and stale artists are refreshed when read. Idle polling would also have kept Neon awake (about 182 CU-hours a month against the free plan's 100) |
+| 2 | Rate limiting MusicBrainz without the worker | The existing site-wide budget in Postgres (`external-budget.ts`) | Adopted | It already capped every Nitro call; the worker never was the only guard |
+| 3 | `artist_warm_requests` | Dropped (migration 0019), with `requestArtistWarm` | Adopted | Nothing writes or reads it any more |
+| 4 | Portfolio cost | NestJS is no longer in the deployed stack; its code stays in git history and concepts sections 23, 28, 29, 31 | Accepted by the user | A side project's simplicity first; the path (built, measured, removed) is the story |
+| 5 | Part 4 review S1 (polling keeps Neon awake) and Part 5c review S2 (transaction held during the MusicBrainz call) | Closed: the code they were about is gone | Closed | — |
+| 6 | When to bring background work back | Only for a measured problem; `waitUntil` or a daily Vercel Cron before any new service | Recorded | — |

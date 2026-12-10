@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../db/client";
-import { artistWarmRequests, mbArtists } from "../db/schema";
+import { mbArtists } from "../db/schema";
 import { ItunesError } from "../itunes/client";
 import { MusicbrainzError } from "../musicbrainz/client";
 import type { ItunesSong } from "../itunes/schemas";
@@ -183,22 +183,22 @@ describe("getRecommendations", () => {
     expect(result.recommendations.map((r) => r.artist)).toEqual(["Pond", "MGMT", "Khruangbin"]);
   });
 
-  it("leaves the busy seed for the worker to look up later", async () => {
-    const w = world();
+  // No background job fills it in: the cache is read-through, and the busy answer leaves the seed
+  // stale, so the next request that reads it asks MusicBrainz again
+  it("looks a seed MusicBrainz was too busy for up again on the next request", async () => {
+    const w = world({ 1: { name: "Tame Impala", tags: ["psychedelic rock"], similar: [[3, 90], [5, 50], [4, 60]] } });
+    const answer = w.deps.musicbrainz.getArtists;
     await db.insert(mbArtists).values({ mbid: id(1), name: "Tame Impala", nameNorm: "tame impala" });
     w.deps.musicbrainz.getArtists = async () => {
       throw new MusicbrainzError("artist lookup: HTTP 503", 503);
     };
-
     await getRecommendations(w.deps, { seeds: [id(1)], previews: "cached" });
 
-    expect(await db.select().from(artistWarmRequests)).toEqual([{ mbid: id(1), requestedAt: now, attempts: 0, runAfter: now }]);
-  });
+    w.deps.musicbrainz.getArtists = answer;
+    await getRecommendations(w.deps, { seeds: [id(1)], previews: "cached" });
 
-  it("leaves nothing for the worker when MusicBrainz answers", async () => {
-    await getRecommendations(world().deps, { seeds: [id(1)], previews: "cached" });
-
-    expect(await db.select().from(artistWarmRequests)).toEqual([]);
+    const [seed] = await db.select().from(mbArtists).where(sql`${mbArtists.mbid} = ${id(1)}`);
+    expect(seed).toMatchObject({ tags: ["psychedelic rock"], infoFetchedAt: now });
   });
 
   it("still fails when MusicBrainz is busy and a seed was never stored", async () => {

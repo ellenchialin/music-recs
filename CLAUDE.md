@@ -4,7 +4,7 @@ Enter artists you like, or describe a vibe for an AI agent to find some → get 
 
 ## Stack
 
-Nuxt 4 (Vue 3) + strict TypeScript, Pinia, Tailwind, VueUse, Postgres 17 (Docker locally) + Drizzle ORM, zod, Vitest + `@nuxt/test-utils`, Playwright, pnpm, Node 24 LTS. Deployed on Vercel + Neon. `api/` is a long-running NestJS worker (pnpm workspace package `@music-recs/api`): a job queue in Postgres for work serverless can't do (MusicBrainz at 1 request a second, cache warming and refreshing). It shares `server/db/schema.ts` and the migrations; visitors only ever talk to Nitro.
+Nuxt 4 (Vue 3) + strict TypeScript, Pinia, Tailwind, VueUse, Postgres 17 (Docker locally) + Drizzle ORM, zod, Vitest + `@nuxt/test-utils`, Playwright, pnpm, Node 24 LTS. Deployed on Vercel + Neon. No background worker: external data is a read-through cache in Postgres, refreshed when a request reads it (a NestJS worker existed until 2026-12-10; see `docs/ai-log.md`).
 
 ## Commands
 
@@ -21,10 +21,6 @@ Run `nvm use` first (Node 24; Nuxt doesn't support Homebrew's Node 25).
 | `pnpm openapi` | Regenerate `public/openapi.json` (the Nitro API's OpenAPI document, served at `/openapi.json`) after changing a route's contract in `server/contracts/`; CI fails while it is stale |
 | `pnpm typecheck` | `nuxt typecheck` (vue-tsc), plus `tsc` for the Playwright files |
 | `pnpm lint` | ESLint (`@nuxt/eslint`) |
-| `pnpm --filter @music-recs/api dev` | The NestJS worker at http://localhost:3001 (Swagger UI at `/docs`); reads `../.env` |
-| `pnpm --filter @music-recs/api test` | Its Vitest projects: `api-unit` (`api/src/**/*.test.ts`) and `api-int` (`api/test/*.int.test.ts`, the real Nest app with supertest and its queue against `music_test`; run `pnpm db:up` first) |
-| `pnpm --filter @music-recs/api openapi` | Regenerate `api/openapi.json` after changing a route; CI fails while it is stale |
-| `pnpm --filter @music-recs/api typecheck` | `tsc` for `api/` (root `pnpm typecheck` doesn't cover it) |
 | `pnpm db:up` / `pnpm db:down` | Local Postgres 17 (Docker, port 5434; dev DB `music`, test DB `music_test`) |
 | `pnpm db:generate` / `pnpm db:migrate` | Generate / apply migrations with drizzle-kit (schema in `server/db/schema.ts`) |
 | `pnpm db:explain-collections` | Seed `music_bench` (1M saved songs) and print each collections query's `EXPLAIN ANALYZE` with and without its index |
@@ -36,7 +32,7 @@ Run `nvm use` first (Node 24; Nuxt doesn't support Homebrew's Node 25).
 | `pnpm record:reasons` | Ask Claude for real reasons for a few seed sets, print them for a quality check and save the first answer's raw event stream to `server/llm/fixtures/`. The only deliberate Claude call: run by hand when the prompt changes (needs `ANTHROPIC_API_KEY` and `pnpm db:up`) |
 | `graphify update .` | Rebuild the code knowledge graph in `graphify-out/` (local, no LLM). Install once: `python3 -m venv ~/.local/share/graphify-venv && ~/.local/share/graphify-venv/bin/pip install graphifyy`, then link `bin/graphify` into `~/.local/bin` |
 
-CI (`.github/workflows/ci.yml`) runs typecheck → lint → test, with E2E and the `api/` checks in parallel jobs.
+CI (`.github/workflows/ci.yml`) runs typecheck → lint → test, with E2E in a parallel job.
 
 ## Conventions
 

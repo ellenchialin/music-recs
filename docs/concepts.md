@@ -517,6 +517,8 @@ Last.fm put its API behind a paid plan, so the data moved to MusicBrainz and Lis
 
 ## 23. A NestJS worker: modules, dependency injection and an OpenAPI contract
 
+> **Removed on 2026-12-10** with the rest of `api/` (section 32). Kept as the record of how Nest's modules and DI work; the files it names are gone.
+
 > **Frontend analogy**: Vue's `provide()` / `inject()`, made the backbone of the app. A component asks for "the store" and doesn't care who built it, and a test can provide a fake instead. In Nest every class asks for its dependencies in its constructor, and the framework builds and hands them over.
 
 `api/` is a second backend next to Nitro, but not a second public API. Nitro runs as serverless functions on Vercel: each request gets a short-lived function, and nothing keeps running after the response. Work that must run for a long time or at a steady pace (calling MusicBrainz at 1 request a second, refreshing stale caches, computing trending) needs a process that stays up. That is `api/`: a worker with job queues, plus a small admin API. Splitting by *runtime*, not by framework, is why there are two backends: visitors only ever talk to Nitro, so the cookie, CSRF and rate-limit code isn't duplicated.
@@ -727,6 +729,8 @@ The shared TypeScript types in `shared/types/` still describe the same answers f
 
 ## 28. A job queue in Redis: work at an outside API's pace, with retries
 
+> **Removed on 2026-12-10** (section 32).
+
 > **Replaced in Part 5c** by a queue in Postgres (section 31). Kept as the record of how BullMQ works; the files it names are gone.
 
 > **Frontend analogy**: a debounced, retried fetch queue, like the one you'd write so a search box doesn't hammer an API. Clicks go into a list, a single loop takes one item at a time, waits between them, and puts a failed one back with a delay. A job queue is that list, kept outside the process so it survives a restart and several processes can share it.
@@ -757,6 +761,8 @@ The shared TypeScript types in `shared/types/` still describe the same answers f
 **Tested against the real thing** (`api/test/musicbrainz-queue.int.test.ts`): a real Redis (database 1, emptied before each test), the real `music_test`, and a fake MusicBrainz that records when it was called. Four jobs at once arrive at least 1000 ms apart. A 503 is called again a second later. A 400 is called once. Remove the limiter, and the gaps drop to 3 ms and the test fails.
 
 ## 29. Handing work to the worker: a table as the outbox, and timed jobs
+
+> **Removed on 2026-12-10** (section 32): the table and the worker are gone.
 
 > **Changed in Part 5c** (section 31): the outbox table is now the queue itself, so nothing is handed over and the job schedulers are a timer in the worker. The reasons for a table Nitro writes still hold.
 
@@ -844,6 +850,8 @@ The script runs the route's own SQL (`trendingQuery`), not a copy: an earlier co
 
 ## 31. Taking Redis out: the queue in Postgres
 
+> **Removed on 2026-12-10** (section 32): the queue went too.
+
 > **Frontend analogy**: you added a state library for one list, then noticed the list was already in a `useState` you kept in sync with it. Deleting the library leaves one source of truth and nothing to sync.
 
 **What Redis was doing.** Only BullMQ's queue for the worker. And Postgres already held a queue: Nitro writes `artist_warm_requests`, the worker moved those rows into Redis every 10 seconds, then BullMQ handed them back to the same worker. Two queues, and a round trip between them.
@@ -869,3 +877,19 @@ The script runs the route's own SQL (`trendingQuery`), not a copy: an earlier co
 ```bash
 docker compose exec db psql -U app -d music -c "insert into artist_warm_requests (mbid) select mbid from mb_artists where info_fetched_at is null limit 2 returning mbid"
 ```
+
+## 32. No background work at all: a read-through cache is enough
+
+> **Frontend analogy**: SWR or TanStack Query with `staleTime`. Nothing refetches on a timer in the background; a stale entry is refetched when a component reads it. If the fetch fails, the old data stays on screen and the next read tries again.
+
+**The question that should have come first**: not "where do we host the worker" but "does this work need to happen ahead of time?" The worker did two jobs:
+1. **A seed's tags missed while MusicBrainz was busy.** The recommendation still works from the stored seed. The busy answer doesn't mark it as looked up, so the next request that reads it asks MusicBrainz again (`getArtistsByMbid` is cache-aside: fresh rows from Postgres, missing or stale ones from the API). A test checks exactly this: busy, then the next request fills in the tags.
+2. **Artists past 30 days, refreshed every hour ahead of time.** The same read refreshes them when someone needs them. Refreshing artists nobody is looking at was work for no one.
+
+**What made it safe to drop**:
+- The site-wide MusicBrainz budget already lives in Postgres (`server/services/external-budget.ts`: 60 a minute for the site, 15 per visitor), so serverless instances don't exceed MusicBrainz's limit together. The worker's "one process at one request a second" wasn't the only thing standing between us and a ban.
+- Few visitors: no request waits long for a refresh it triggers, and a slow refresh is one request's cost, not a queue's.
+
+**What it cost to find out**: a NestJS worker, a BullMQ queue in Redis, then a Postgres queue, each built and tested before the measurement that undid it. Kept in git and in sections 23, 28, 29 and 31. The habit worth keeping: before adding a moving part, write down what breaks without it, and check that against how the existing code already behaves.
+
+**When to bring background work back**: a measured problem, such as visitors waiting on refreshes, or one site-wide budget not enough. The cheapest steps first: `waitUntil` after a response in Nitro, or a daily Vercel Cron, not a new service.
