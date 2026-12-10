@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../db/client";
-import { mbArtists } from "../db/schema";
+import { artistWarmRequests, mbArtists } from "../db/schema";
 import { ItunesError } from "../itunes/client";
 import { MusicbrainzError } from "../musicbrainz/client";
 import type { ItunesSong } from "../itunes/schemas";
@@ -181,6 +181,24 @@ describe("getRecommendations", () => {
 
     expect(result.seeds).toEqual(["Tame Impala"]);
     expect(result.recommendations.map((r) => r.artist)).toEqual(["Pond", "MGMT", "Khruangbin"]);
+  });
+
+  it("leaves the busy seed for the worker to look up later", async () => {
+    const w = world();
+    await db.insert(mbArtists).values({ mbid: id(1), name: "Tame Impala", nameNorm: "tame impala" });
+    w.deps.musicbrainz.getArtists = async () => {
+      throw new MusicbrainzError("artist lookup: HTTP 503", 503);
+    };
+
+    await getRecommendations(w.deps, { seeds: [id(1)], previews: "cached" });
+
+    expect(await db.select().from(artistWarmRequests)).toEqual([{ mbid: id(1), requestedAt: now }]);
+  });
+
+  it("leaves nothing for the worker when MusicBrainz answers", async () => {
+    await getRecommendations(world().deps, { seeds: [id(1)], previews: "cached" });
+
+    expect(await db.select().from(artistWarmRequests)).toEqual([]);
   });
 
   it("still fails when MusicBrainz is busy and a seed was never stored", async () => {

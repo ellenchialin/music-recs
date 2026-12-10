@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import { Queue, QueueEvents } from "bullmq";
+import { QueueEvents } from "bullmq";
 import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mbArtists } from "../../server/db/schema";
@@ -9,6 +9,7 @@ import { MusicbrainzError } from "../../server/musicbrainz/client";
 import { AppModule } from "../src/app.module";
 import { DB, type Db } from "../src/db/db.module";
 import { MUSICBRAINZ, MUSICBRAINZ_QUEUE, MusicbrainzJobs } from "../src/musicbrainz/musicbrainz.module";
+import { emptyQueues } from "./queues";
 
 // The real queue (in Redis database 1, emptied before each test) and the real music_test database;
 // only MusicBrainz is a fake, which records when it was called
@@ -32,11 +33,7 @@ describe("the MusicBrainz queue", () => {
   let app: INestApplication | undefined;
   let events: QueueEvents | undefined;
 
-  beforeEach(async () => {
-    const queue = new Queue(MUSICBRAINZ_QUEUE, { connection: { url: process.env.REDIS_URL } });
-    await queue.obliterate({ force: true });
-    await queue.close();
-  });
+  beforeEach(emptyQueues);
 
   afterEach(async () => {
     await events?.close();
@@ -61,7 +58,7 @@ describe("the MusicBrainz queue", () => {
 
     const gaps = musicbrainz.calls.slice(1).map((call, i) => call.at - musicbrainz.calls[i]!.at);
     expect(musicbrainz.calls).toHaveLength(4);
-    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(990);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(1000);
   }, 15_000);
 
   it("stores the artist in the cache the pages read from", async () => {

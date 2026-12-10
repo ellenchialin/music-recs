@@ -34,6 +34,17 @@ export const mbArtists = pgTable(
   (t) => [index("mb_artists_name_norm").on(t.nameNorm), check("mb_artists_listeners_non_negative", sql`${t.listeners} >= 0`)],
 );
 
+// Artists the app wants the worker (api/) to look up in MusicBrainz, because MusicBrainz was busy
+// when a visitor needed them. The app writes here instead of to the worker's Redis queue, so
+// Vercel needs no Redis client and a request survives the worker being down. One row per artist
+// while it waits; the worker hands rows to its queue and deletes them
+export const artistWarmRequests = pgTable("artist_warm_requests", {
+  mbid: uuid("mbid")
+    .primaryKey()
+    .references(() => mbArtists.mbid, { onDelete: "cascade" }),
+  requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // A genre's most-listened artists, for the Taste Check's control songs and the By vibe agent:
 // MusicBrainz's artists carrying the tag, ranked by ListenBrainz listeners
 export const mbTagCharts = pgTable("mb_tag_charts", {

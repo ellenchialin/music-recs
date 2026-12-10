@@ -930,3 +930,15 @@ Junior full-stack listings ask for NestJS/Express with a layered API and OpenAPI
 | 4 | Which failures are retried | No connection, 429 and 5xx: up to 5 tries, 1–8 s apart. Anything else fails at once (`UnrecoverableError`) | Adopted | A 400 fails the same way every time |
 | 5 | Redis port and test isolation | 127.0.0.1:6380 (like Postgres on 5434); tests use Redis database 1 and empty the queue before each test; `REDIS_URL` defaults to the container, so dev needs no `.env` change | Adopted | Dev jobs in database 0 survive the tests |
 | 6 | Seen against the real MusicBrainz | Five artists queued at once: MusicBrainz answered 503 "busy" four times; the jobs waited 1, 2, 4 s and all succeeded, never less than a second apart | Recorded | The retries were built for exactly this |
+
+## 2026-12-10 · Part 4b: handing work to the worker, and refreshing stale artists
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | When Nitro asks the worker for something | When MusicBrainz is busy and a recommendation falls back to a stored seed: the seed's MusicBrainz data is looked up later. The other places that call MusicBrainz while a visitor waits (Apple Music links, reasons' tags, search) are left for now | Adopted | The busy path is where work is lost today; one caller keeps the change small |
+| 2 | How Nitro tells the worker | A Postgres table, `artist_warm_requests` (one row per artist, foreign key to `mb_artists`), drained every 10 s in one transaction: lock with `SKIP LOCKED`, queue, delete | Adopted | Vercel needs no Redis client; requests survive the worker being down; a Redis failure rolls the hand-off back |
+| 3 | Timed jobs | BullMQ job schedulers in their own `maintenance` queue, registered in `main.ts`: drain every 10 s, refresh-stale every hour | Adopted | One schedule however many workers run; tests build the app without starting them |
+| 4 | What refresh-stale covers | MusicBrainz data (name, tags) over 30 days old, 60 artists an hour, oldest first. Not artists never looked up; not ListenBrainz or iTunes data | Adopted | The MusicBrainz queue is the one this part built; the rest can follow the same pattern |
+| 5 | The limiter test failed once in nine runs: 985 ms between two requests | Widen the limiter window to 1.1 s and require at least 1000 ms in the test | Adopted | The window starts a few milliseconds before the request leaves; MusicBrainz would have seen two requests within a second |
+| 6 | Running the worker filled Redis with finished rounds (one every 10 s) | `removeOnComplete` on the schedules' jobs, the last 100 failures kept; a test checks the schedules carry it | Adopted | 8,640 jobs a day in memory otherwise |
+| 7 | A failed `warm-artist` job stays 7 days under its job ID, so the same artist can't be queued again until then | Accepted for now | Recorded | A 400 should not be retried; for five 503s in a row, refresh-stale or a later visitor tries again after it expires |

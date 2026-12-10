@@ -1,11 +1,13 @@
 import { inArray } from "drizzle-orm";
 import { getListeners, getSimilarArtists, getStoredArtists, getArtistsByMbid } from "../cache/artists";
 import { getArtistSongs, getCachedArtistSong, type ArtistSong } from "../cache/artist-songs";
+import { requestArtistWarm } from "../cache/warm-requests";
 import type { Db } from "../db/client";
 import { mbArtists } from "../db/schema";
 import type { ItunesClient } from "../itunes/client";
 import type { ListenbrainzClient } from "../listenbrainz/client";
 import type { MusicbrainzClient } from "../musicbrainz/client";
+import { isFresh } from "../utils/is-fresh";
 import { mapLimit } from "../utils/map-limit";
 import { POPULARITY_POOL, rerankByPopularity } from "../utils/recommend/popularity";
 import { RECOMMENDATION_LIMIT, recommend } from "../utils/recommend/recommend";
@@ -46,10 +48,12 @@ export async function getRecommendations(
   const found = await getArtistsByMbid(deps, seedMbids).catch(async (err: unknown) => {
     // MusicBrainz busy (503, one request a second per IP, shared on Vercel) or unreachable: a seed
     // from type-ahead or a similar list is stored by name already, and the list comes from
-    // ListenBrainz. Only its tags may be missing. A seed we never stored still fails
+    // ListenBrainz. Only its tags may be missing, so the worker looks them up later. A seed we
+    // never stored still fails
     const stored = await getStoredArtists(deps, seedMbids);
-    if (seedMbids.every((m) => stored.has(m))) return stored;
-    throw err;
+    if (!seedMbids.every((m) => stored.has(m))) throw err;
+    await requestArtistWarm(deps.db, seedMbids.filter((m) => !isFresh(stored.get(m)!.infoFetchedAt, deps.now)), deps.now);
+    return stored;
   });
   const missing = seedMbids.find((m) => !found.has(m));
   if (missing) throw new SeedNotFoundError(missing);

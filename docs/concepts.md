@@ -741,7 +741,7 @@ The shared TypeScript types in `shared/types/` still describe the same answers f
 | **Worker** (consumer) | A loop that takes the next job and runs it | `MusicbrainzProcessor.process(job)`, which calls the Nuxt app's own `getArtistsByMbid` |
 
 **Four settings carry the design:**
-- **Rate limiter**: `limiter: { max: 1, duration: 1000 }` means one job a second. BullMQ keeps the count in Redis, so the limit holds across processes: run three copies of the worker and MusicBrainz still sees one request a second. That only works if each job makes at most one request, so `warm-artist` looks up one artist.
+- **Rate limiter**: `limiter: { max: 1, duration: 1100 }` means one job every 1.1 seconds. The extra tenth is margin: the window starts a few milliseconds before our request leaves, and with exactly 1000 ms a test measured 985 ms between two requests. BullMQ keeps the count in Redis, so the limit holds across processes: run three copies of the worker and MusicBrainz still sees one request a second. That only works if each job makes at most one request, so `warm-artist` looks up one artist.
 - **Retry with backoff**: `attempts: 5, backoff: exponential, 1000` means that after a failure the job waits 1 s, then 2 s, 4 s and 8 s. A 503 is "try later", so it is retried.
 - **Errors not worth retrying**: a 400 would fail the same way every time. Throwing BullMQ's `UnrecoverableError` fails the job at once instead of spending four more requests.
 - **Deduplication**: the job ID is `warm-artist-<mbid>`, so asking for an artist who is already waiting adds nothing. This is the queue's version of the idempotency in section 25. (BullMQ reserves `:` for its own key names, hence the dash.)
@@ -752,9 +752,47 @@ The shared TypeScript types in `shared/types/` still describe the same answers f
 - **What Redis costs here**: one more service to run (Docker locally, a hosted Redis in production), and jobs that aren't in Postgres's transactions. That is why visitors' data never goes to Redis: the cache and the collections stay in Postgres. Only the work queue lives there, and losing it would cost only a re-fetch.
 - **Mongo** wouldn't help: the data is relational (artists, similar artists, songs) and needs transactions.
 
-**Tested against the real thing** (`api/test/musicbrainz-queue.int.test.ts`): a real Redis (database 1, emptied before each test), the real `music_test`, and a fake MusicBrainz that records when it was called. Four jobs at once arrive at least 990 ms apart. A 503 is called again a second later. A 400 is called once. Remove the limiter, and the gaps drop to 3 ms and the test fails.
+**Tested against the real thing** (`api/test/musicbrainz-queue.int.test.ts`): a real Redis (database 1, emptied before each test), the real `music_test`, and a fake MusicBrainz that records when it was called. Four jobs at once arrive at least 1000 ms apart. A 503 is called again a second later. A 400 is called once. Remove the limiter, and the gaps drop to 3 ms and the test fails.
 
 **See it**:
 - `pnpm db:up` (it starts Redis too), then `pnpm --filter @music-recs/api dev`.
 - `docker compose exec redis redis-cli monitor` prints every command BullMQ sends while jobs run.
 - `docker compose exec redis redis-cli --scan --pattern 'bull:musicbrainz:*'` lists the queue's keys.
+
+## 29. Handing work to the worker: a table as the outbox, and timed jobs
+
+> **Frontend analogy**: an offline-first app that can't reach the server writes the change to IndexedDB ("outbox"), and a background sync sends it later and deletes it once the server took it. Here Nitro is the app that can't reach the queue (Vercel has no Redis client), the table `artist_warm_requests` is the outbox, and the worker is the background sync.
+
+**The problem.** When MusicBrainz is busy, a recommendation is built from the seed as stored: the list still works, but the seed's tags stay missing. The work should be done later, by the worker, at MusicBrainz's pace. How does Nitro tell the worker?
+
+| Option | Cost |
+|---|---|
+| Nitro adds to the Redis queue directly | Vercel needs a Redis client and a Redis it can reach; each request opens a connection |
+| Nitro calls an HTTP endpoint on the worker | The worker must be up at that moment, and needs an endpoint guarded from the public |
+| **Nitro writes a row in Postgres, the worker polls** | Up to 10 seconds of delay. Nitro already talks to Postgres; a row waits even while the worker is down |
+
+**The hand-off** (`server/cache/warm-requests.ts`, `api/src/maintenance/maintenance.queue.ts`):
+- Nitro: `insert … on conflict do nothing`. One row per artist, whatever the number of visitors who hit the busy seed.
+- Worker, every 10 seconds, in **one transaction**:
+  1. `select … for update skip locked limit 100`: take the oldest rows and lock them.
+  2. Add a `warm-artist` job for each to the MusicBrainz queue.
+  3. Delete the rows, then commit.
+- **Order matters.** If Redis fails in step 2, the transaction rolls back and the rows wait for the next round. Deleting first would lose them: a test makes the queue fail and checks the row is still there.
+- **`SKIP LOCKED`.** Two workers draining at once each take rows the other hasn't locked, instead of both handing over the same ones. A test runs two drains at once and counts each artist once; without the lock, each is handed over twice.
+- **What if the commit fails after step 2?** Then the next round adds the same artists again, which the queue's job IDs (`warm-artist-<mbid>`) make harmless. "At least once" delivery plus idempotent jobs: the usual pairing.
+
+**Timed jobs: job schedulers, not `setInterval`.** The worker registers two schedules in Redis (`queue.upsertJobScheduler`):
+- `drain-warm-requests` every 10 seconds.
+- `refresh-stale` every hour: up to 60 artists whose MusicBrainz data passed 30 days, oldest first. That is a minute of MusicBrainz an hour, so the rest stays for visitors' artists. Artists never looked up (they're only in a similar list) are skipped: there are many and most are never needed.
+
+A `setInterval` would run in every copy of the worker, so with two copies every round would run twice. A scheduler is one record in Redis under a fixed ID: any number of workers, or restarts, share the same schedule and each round is one job that one worker takes. The rounds have their own queue, `maintenance`, so they don't use up the MusicBrainz queue's one-a-second limit. Finished rounds are deleted (`removeOnComplete`): at one every 10 seconds they would otherwise fill Redis's memory with 8,640 jobs a day, which is how running the worker found this.
+
+The schedules are registered in `main.ts`, not in a module: the tests build the same `AppModule`, and their apps must not start timed jobs that call the real MusicBrainz.
+
+**See it**:
+- `pnpm db:up`, `pnpm db:migrate`, then `pnpm --filter @music-recs/api dev`.
+- Write a request as Nitro would. Within about 10 seconds the row is gone and the artist has tags:
+  ```bash
+  docker compose exec db psql -U app -d music -c "insert into artist_warm_requests (mbid) select mbid from mb_artists where info_fetched_at is null limit 2 returning mbid"
+  ```
+- List the schedules: `docker compose exec redis redis-cli --scan --pattern 'bull:maintenance:repeat*'`.

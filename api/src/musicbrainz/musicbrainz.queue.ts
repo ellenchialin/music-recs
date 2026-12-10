@@ -39,7 +39,9 @@ export class MusicbrainzJobs {
   }
 }
 
-@Processor(MUSICBRAINZ_QUEUE, { limiter: { max: 1, duration: 1000 } })
+// 1.1 s, not 1: the limiter's window starts a few milliseconds before our request leaves, so an
+// exact second measured 985 ms between two requests
+@Processor(MUSICBRAINZ_QUEUE, { limiter: { max: 1, duration: 1100 } })
 export class MusicbrainzProcessor extends WorkerHost {
   constructor(
     @Inject(DB) private readonly db: Db,
