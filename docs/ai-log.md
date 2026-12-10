@@ -953,3 +953,27 @@ Reviewers: performance, eval-integrity, abstraction-skeptic, security-abuse; rul
 | S1 | The 10-second drain opens a transaction even when the table is empty, so Neon never scales to zero (the 2026-11 log rejected a keep-warm cron for this) | Follow-up | Deferred to deployment (Part 6), by decision: drain less often than Neon's 5-minute window, drain in the hourly round, or have Nitro signal the worker. Must be settled before the worker points at Neon |
 | K1 | `musicbrainz.module.ts` and `maintenance.module.ts` re-exported names from their `*.queue.ts` files; nothing needed it | Follow-up | Fixed now: importers use the `*.queue.ts` files |
 | — | Six unproven items (an extra write on the fallback path, backlog delay, a failing hand-off write aborting a round, shared `music_test`, a transaction held open while Redis hangs, failed jobs blocking the refresh for 7 days) | Rejected: no evidence | None; the judge expects S2's fix to cover the last one |
+
+## 2026-12-10 · Part 5a: trending in SQL
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Scope of Part 5 | 5a: the SQL query, its index and its route, measured. 5b: compare a cached answer, a worker-filled table and a Redis sorted set; the search cache comes up there too | Adopted | One part at a time |
+| 2 | What trending counts | Saves in the last 7 days that are still saved; each visitor once per song (the schema guarantees it); at least 2 visitors; top 10; ties to the most recent save, then the iTunes ID | Adopted | One visitor alone can't put a song on the list; a stable order between requests |
+| 3 | Which copy of a song to show | The latest save's title, preview and cover | Adopted | The song cache may refresh between saves |
+| 4 | Index | `collection_items (added_at)`: 1,550 pages instead of 14,372 at a million rows. Not `(added_at, itunes_id)`: the query needs each row's title anyway, so no index-only scan. (The 60 ms first logged was the benchmark's one-aggregate query; the route's five aggregates take about 86–117 ms with the index and 104–122 ms without, review P1) | Adopted | Measured; the gain depends on rows arriving in time order, which they do |
+| 5 | Route | `GET /api/trending`, its own rate limit (30 a minute), contract in `server/contracts/trending.ts`, in the OpenAPI document | Adopted | Same pattern as every route |
+| 6 | The bench seed gave every collection the same ten songs | A lateral subquery calling `random()` without referring to the outer row was cached per `n` (Memoize). `random()` moved to the select list; the seed has a version, so old benches reseed | Fixed | The first trending numbers were measuring ten songs |
+| 7 | "One collection's songs" without its indexes measured 0.035 ms | The script dropped the primary key and the position constraint but not `collection_items_artist` (0015), which also starts with `collection_id`. Now drops all three: 0.3 ms with, 64 ms without | Fixed | The "without" plan still had an index |
+| 8 | Abuse: a script with fresh cookies can save one song from many "visitors" | First left to the `collection` limit; the review showed that bound let one address take #1 in about a second (S1 below) | Replaced by the review's fix | Measured, not assumed |
+
+## 2026-12-10 · Review of Part 5a (`/review-panel`, the uncommitted trending change)
+
+Reviewers: security-abuse, performance, abstraction-skeptic, eval-integrity; ruled by judge.
+
+| # | Finding | Ruling | Action |
+|---|---|---|---|
+| S1 | A save without a cookie makes a new visitor, and trending counted every save: 30 cookieless PUTs from one address put a song at #1 with 31 saves in about a second | Must fix | Fixed with two rules, chosen together: (1) a save counts only if its visitor was created at least a day before it (`visitors.created_at`, nothing new stored), so fresh cookies can't stuff the list; (2) a new `newVisitor` limit, 20 an hour per address, on saves that make a visitor, so one address can set aside at most 480 a day to age. Tests: `trending.db.test.ts` (five new visitors don't count) and `tests/api/new-visitors.limits.api.spec.ts` (20 pass, then 429, and the song isn't listed). That file runs in its own Playwright project after the api files, which reset the shared per-address counts. Limit kept: someone with many addresses can still age a crowd; without accounts that is the floor |
+| P1 | The route's query (five ordered aggregates) takes about 86–117 ms, spills its sort to disk, and recomputes on every request; the log said 60 ms from a one-aggregate benchmark | Follow-up | Row 4 above corrected. Before Part 5b compares caching options, the bench measures the route's real query (now with the visitors join), or a `distinct on` rewrite |
+| K1 | `TrendingSong` duplicates the zod contract | Rejected | Same pattern as `SavedSong` in `collections.ts`; no service uses `z.infer` |
+| — | Unproven: cold start and HTTP latency, bundle, a planner switch on a young table, Neon load from repeated reads, `lastSavedAt` precision, `http:` URLs | Rejected: no evidence | None |

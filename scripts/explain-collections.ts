@@ -16,6 +16,8 @@ class Rollback extends Error {}
 // One collection per visitor (the collections_visitor constraint), at most 20 songs each
 const VISITORS = 100_000;
 const ITEMS_PER_COLLECTION = 10;
+// Bumped when the seed changes, so an older music_bench is seeded again
+const SEED_VERSION = "4: popular songs, saves over 90 days, stored in time order";
 
 await prepareDatabase(env.BENCH_DATABASE_URL);
 const sql = postgres(env.BENCH_DATABASE_URL, { max: 1, onnotice: () => {} });
@@ -28,22 +30,34 @@ try {
     tx`explain (analyze, buffers) select * from collections where visitor_id = ${visitorId}`,
   );
 
-  // The primary key also starts with collection_id and would stand in for the position index, so
-  // "without" drops both
-  await compare("One collection's songs in order", ["collection_items_position", "collection_items_collection_id_itunes_id_pk"], (tx) =>
+  // The primary key and the one-song-per-artist constraint also start with collection_id and would
+  // stand in for the position index, so "without" drops all three
+  await compare("One collection's songs in order", ["collection_items_position", "collection_items_collection_id_itunes_id_pk", "collection_items_artist"], (tx) =>
     tx`explain (analyze, buffers) select * from collection_items where collection_id = ${collectionId} order by position`,
   );
 
   await compare("Deleting a visitor (the FK's cascade has to find their collection)", ["collections_visitor"], (tx) =>
     tx`explain (analyze, buffers) delete from visitors where id = ${visitorId}`,
   );
+
+  await compare("Trending: the songs saved most in the last 7 days", ["collection_items_added_at"], (tx) =>
+    tx`explain (analyze, buffers)
+      select itunes_id, count(*)::int as saves, max(added_at) as last_saved_at,
+             (array_agg(title order by added_at desc))[1] as title
+      from collection_items
+      where added_at >= now() - interval '7 days'
+      group by itunes_id
+      having count(*) >= 2
+      order by saves desc, last_saved_at desc, itunes_id
+      limit 10`,
+  );
 } finally {
   await sql.end();
 }
 
 async function seed() {
-  const [{ count }] = await sql`select count(*)::int as count from collections`;
-  if (count === VISITORS) return;
+  const [{ seeded }] = await sql`select obj_description('collection_items'::regclass) as seeded`;
+  if (seeded === SEED_VERSION) return;
 
   console.log(`Seeding ${VISITORS} visitors and collections, ${VISITORS * ITEMS_PER_COLLECTION} songs…`);
   await sql`truncate visitors cascade`;
@@ -54,9 +68,19 @@ async function seed() {
     select id, 'Saved', now() - (random() * interval '90 days') from visitors`;
   await sql`
     insert into collection_items (collection_id, itunes_id, artist_mbid, artist, title, position, added_at)
-    select c.id, (random() * 1e9)::bigint * 10 + n, gen_random_uuid(), 'Artist ' || n, 'Song ' || n, n - 1,
-           now() - (random() * interval '30 days')
-    from collections c cross join generate_series(1, ${ITEMS_PER_COLLECTION}) n`;
+    select collection_id, song, gen_random_uuid(), 'Artist ' || song, 'Song ' || song, n - 1, at
+    from (
+      -- random() in the select list runs once per row. (In a lateral subquery that doesn't refer to
+      -- the collection, Postgres caches it per n, and every collection got the same ten songs)
+      -- A few songs are saved by thousands, most by a handful: random() cubed piles up near 0.
+      -- "* 100 + n" keeps each collection's songs distinct (the primary key)
+      select c.id as collection_id, n, (power(random(), 3) * 50000)::bigint * 100 + n as song,
+             now() - random() * interval '90 days' as at
+      from collections c cross join generate_series(1, ${ITEMS_PER_COLLECTION}) n
+    ) s
+    -- In time order, as saves arrive in production: this week's rows end up together on disk
+    order by at`;
+  await sql.unsafe(`comment on table collection_items is '${SEED_VERSION}'`);
   // Fresh statistics, so the planner knows the table sizes like it would in production
   await sql`analyze`;
 }

@@ -24,7 +24,8 @@ test.beforeAll(async () => {
 
 test.beforeEach(async () => {
   // All tests come from one address; reset only this route's counts, not the browser tests'
-  await sql`delete from rate_limits where key like 'collection:%'`;
+  // newVisitor too: each test is a new visitor from the same address
+  await sql`delete from rate_limits where key like 'collection:%' or key like 'newVisitor:%'`;
 });
 
 test.afterAll(async () => {

@@ -120,6 +120,13 @@
       "when": 1796877171256,
       "tag": "0016_artist_warm_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796879484686,
+      "tag": "0017_collection_items_added_at",
+      "breakpoints": true
     }
   ]
 }

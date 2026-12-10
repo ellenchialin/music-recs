@@ -1,0 +1,1 @@
+CREATE INDEX "collection_items_added_at" ON "collection_items" USING btree ("added_at");

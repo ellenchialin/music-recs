@@ -4,6 +4,7 @@ import { blindTestRequest, blindTestResponse, ratingsParams, ratingsRequest, rat
 import { collectionResponse, collectionSongParams } from "../contracts/collection";
 import { describeEvents, describeRequest } from "../contracts/describe";
 import { errorResponse } from "../contracts/error";
+import { trendingResponse } from "../contracts/trending";
 import { previewEvents, previewsQuery, reasonsEvents, reasonsQuery, recommendationsQuery, recommendationsResponse } from "../contracts/recommendations";
 
 // The OpenAPI document of the Nitro API, built from the same zod schemas the routes validate
@@ -41,6 +42,7 @@ const components = {
   BlindTest: blindTestResponse,
   BlindTestReveal: ratingsResponse,
   Stats: statsResponse,
+  Trending: trendingResponse,
   Collection: collectionResponse,
   Error: errorResponse,
 };
@@ -166,6 +168,14 @@ const routes: Route[] = [
     tag: "Taste Check",
     summary: "How recommended songs rate against control songs, over all visitors",
     ok: { description: "The results", schema: "Stats" },
+  },
+  {
+    method: "get",
+    path: "/api/trending",
+    operationId: "getTrending",
+    tag: "Collection",
+    summary: "The songs saved most this week, over all visitors",
+    ok: { description: "At most 10 songs, each saved by at least two visitors", schema: "Trending" },
   },
   {
     method: "get",

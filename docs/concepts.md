@@ -586,7 +586,7 @@ The gap grows with the table: a Seq Scan reads every row, so 10× the data is 10
 **What wasn't added, and why**:
 - **An index for sorting songs**: the songs query still has a `Sort` step after the index lookup, but sorting at most 20 rows takes microseconds. Every index slows every insert and takes disk, so it has to earn its place.
 - **`blind_tests (visitor_id)`**: the cascade on visitor delete would scan `blind_tests`, but the app never deletes visitors, and every `blind_tests` query filters by its primary key. It's worth adding the day a "delete my data" route exists.
-- **The trending index** (`added_at`): it comes in Part 5, together with the query it serves, so it can be measured against that query.
+- **The trending index** (`added_at`): added in Part 5 with the query it serves, and measured against it (section 30).
 
 **Read an EXPLAIN like this**: read from the innermost node outward. `Seq Scan` reads the whole table; `Index Scan` or `Bitmap Index Scan` reads only matching entries. `actual time` is real milliseconds; `cost` is only the planner's estimate. `Trigger for constraint …` lines are the time spent by foreign keys.
 
@@ -796,3 +796,35 @@ The schedules are registered in `main.ts`, not in a module: the tests build the 
   docker compose exec db psql -U app -d music -c "insert into artist_warm_requests (mbid) select mbid from mb_artists where info_fetched_at is null limit 2 returning mbid"
   ```
 - List the schedules: `docker compose exec redis redis-cli --scan --pattern 'bull:maintenance:repeat*'`.
+
+## 30. An aggregate query, and when an index helps it
+
+> **Frontend analogy**: `songs.filter(s => s.addedAt >= weekAgo)` then a `reduce` into counts per song, then `sort` and `slice(0, 10)`. An index can only speed up the `filter`: it finds this week's rows without walking the whole array. The `reduce` and the `sort` still touch every row it finds.
+
+**The query** (`server/services/trending.ts`): `WHERE added_at >= now - 7 days`, `GROUP BY itunes_id`, `HAVING count(*) >= 2`, `ORDER BY saves desc, last saved desc, itunes_id`, `LIMIT 10`. Each saved row is one visitor's save: one collection per visitor and a song at most once in it, so `count(*)` counts visitors. The title and preview come from the latest save (`(array_agg(title order by added_at desc))[1]`), because the song cache may have refreshed between saves.
+
+**Measured** (`pnpm db:explain-collections`: a million saved songs over 90 days, a few songs saved by thousands, 78,000 saves in the last week):
+
+| | Pages read | Time |
+|---|---|---|
+| Index on `added_at` | 1,550 | about 55–63 ms |
+| No index (a parallel scan of the whole table) | 14,372 | about 96–102 ms |
+
+**What the numbers say:**
+- **The index cuts the pages read by about nine times, but the time only by a third.** Finding this week's rows is cheap with the index. Grouping 78,000 rows and sorting them is not, and no index removes that. With the default `work_mem`, the sort even spills to disk ("external merge").
+- **The index helps only because rows arrive in time order.** This week's saves were appended last, so they sit together on disk. With the same rows stored in random order, the index still finds 78,000 rows, but they are spread over almost every page, and it read nearly as many pages as the full scan. Postgres tracks this as the column's *correlation* (`pg_stats.correlation`), and the planner uses it.
+- **Why only `(added_at)`, not `(added_at, itunes_id)`**: a second column helps only if the query could be answered from the index alone (an index-only scan). This one also needs the title, preview and cover from each row, so it reads the table anyway, and the bigger index would only cost more on every save.
+- **On Neon, pages matter more than local milliseconds**: a page not in memory comes from remote storage. Reading 1,550 pages instead of 14,372 is the real saving.
+- **About 50 ms is left, on every request**, for a list that changes slowly. Computing it once a minute instead of per request is Part 5b's question: a cached answer, a table the worker fills, or a Redis sorted set.
+
+**Two traps the measurement fell into first** (worth knowing for any benchmark):
+- **A seed that wasn't random.** `cross join lateral (select random() …)` that doesn't refer to the outer row gets cached by Postgres (a "Memoize" node), so every collection got the same ten songs at the same ten times. The first numbers measured that, not reality. Fixed by calling `random()` in the select list. Always check the seeded data (`count(distinct …)`, `min`/`max`) before trusting a plan.
+- **"Without the index" that still had an index.** A constraint added later, `collection_items_artist (collection_id, artist_mbid)`, also starts with `collection_id`, so dropping the other two left the planner a third way in. The script now drops all three.
+
+**Counting people without accounts** (found by the review): a visitor is just a cookie, and a save without one makes a new visitor. So "saved by 2 visitors" meant "2 requests without a cookie", and one script took #1 in a second. Two rules now make a fake crowd expensive, without storing anything new about anyone:
+- A save counts only if its visitor was at least a day old when saving (`visitors.created_at`). Fresh cookies are worthless for the list.
+- One address may make at most 20 new visitors an hour (`newVisitor` rate limit), so aging a crowd for tomorrow is capped at 480 a day per address.
+
+This is the "Sybil" problem (one person posing as many). Without accounts or stored identity there is no full defense, only cost: someone with many addresses can still get through.
+
+**See it**: `pnpm db:explain-collections` prints both plans. `curl localhost:3000/api/trending` answers the list, empty until two day-old visitors save the same song.

@@ -2,7 +2,7 @@ import { collectionSongParams } from "../../../contracts/collection";
 import { getDb } from "../../../db/client";
 import { saveSong } from "../../../services/collections";
 import { enforceRateLimit } from "../../../services/rate-limit";
-import { assertSameOrigin, getOrCreateVisitorId } from "../../../services/visitor";
+import { assertSameOrigin, getOrCreateVisitorId, getVisitorId } from "../../../services/visitor";
 import { toHttpError } from "../../../utils/collection-route";
 
 // PUT /api/collection/songs/:artistMbid → the collection, with that artist's song saved.
@@ -14,6 +14,9 @@ export default defineEventHandler(async (event) => {
   assertSameOrigin(event);
   await enforceRateLimit(event, "collection");
   const { artistMbid } = await getValidatedRouterParams(event, (input) => collectionSongParams.parse(input));
+  // A save without a cookie makes a new visitor. Few per address, so a script can't set aside a
+  // crowd of them to age into trending (review S1); a household shares an address, hence 20
+  if (!getVisitorId(event)) await enforceRateLimit(event, "newVisitor");
   const visitorId = getOrCreateVisitorId(event);
 
   try {

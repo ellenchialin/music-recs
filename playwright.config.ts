@@ -19,7 +19,10 @@ export default defineConfig({
   // separate headless shell (which `--no-shell` skips downloading)
   projects: [
     { name: "chromium", testDir: "tests/e2e", testMatch: "**/*.spec.ts", use: { ...devices["Desktop Chrome"], channel: "chromium" } },
-    { name: "api", testDir: "tests/api", testMatch: "**/*.api.spec.ts" },
+    { name: "api", testDir: "tests/api", testMatch: "**/*.api.spec.ts", testIgnore: "**/*.limits.api.spec.ts" },
+    // Tests that count every request from this machine's one address (the new-visitor limit). The
+    // api files run in parallel and reset those counts, so these run after them, alone
+    { name: "api-limits", testDir: "tests/api", testMatch: "**/*.limits.api.spec.ts", dependencies: ["api"] },
   ],
   webServer: {
     // Build every run (a few seconds), so running Playwright from an editor never tests a stale build.
