@@ -899,3 +899,13 @@ Junior full-stack listings ask for NestJS/Express with a layered API and OpenAPI
 | P1 | Saving takes about 10 sequential statements, removing 7, reading 3 | Follow-up | Measure once the Save button exists (Part 7); batch only if it feels slow |
 | K2 | `rewrite()` has one caller after reordering was removed | Follow-up | With P1, which rewrites the same function |
 | K1 | Fold Nest's `HealthService` into its controller | Rejected | The worker's controller/service split is the template on purpose (this log, 2026-12-09) |
+
+## 2026-12-10 · Part 3a: an OpenAPI document for the Nitro API
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | How to describe the routes | Not Nitro's `defineRouteMeta` (the plan's idea): it reads its argument as a literal at build time, so imported zod schemas come out empty. Instead, the shapes go in `server/contracts/`; the routes validate with them, `server/openapi/document.ts` builds the document from them | Adopted | One description per shape; a second copy in JSON Schema would drift |
+| 2 | How to keep the document honest | API tests parse real answers with the contract's strict schemas; a unit test checks every file in `server/api/` is documented and the document is valid OpenAPI 3.1 (`@readme/openapi-parser`, dev only) | Adopted | Types can't catch an extra field; a real answer can |
+| 3 | Where the document lives | `public/openapi.json`: a committed file snapshot, served as a static file | Adopted | No route, no rate limit, nothing to run; CI fails when it is stale |
+| 4 | OpenAPI version | 3.1, which is plain JSON Schema, what zod emits | Adopted | The worker stays on 3.0 because Nest's Swagger module writes 3.0 |
+| 5 | Scope | Part 3a: the builder and the three collection routes. Part 3b: the other nine, listed in the test | Adopted | One part at a time |

@@ -1,0 +1,354 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Music Recs API",
+    "version": "1.0.0",
+    "description": "The API behind the Music Recs site. Visitors are anonymous: an httpOnly cookie holds a random ID, and there are no accounts."
+  },
+  "tags": [
+    {
+      "name": "Collection",
+      "description": "One list of saved songs per visitor, one song per artist"
+    }
+  ],
+  "paths": {
+    "/api/collection": {
+      "get": {
+        "operationId": "getCollection",
+        "tags": [
+          "Collection"
+        ],
+        "summary": "The visitor's saved songs",
+        "description": "Without a visitor cookie the answer is an empty collection. Reading never sets the cookie.",
+        "security": [
+          {},
+          {
+            "visitorCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The collection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the limit resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collection/songs/{artistMbid}": {
+      "put": {
+        "operationId": "saveSong",
+        "tags": [
+          "Collection"
+        ],
+        "summary": "Save the artist's song: the Save half of the toggle",
+        "description": "Idempotent: saving an artist who is already saved changes nothing. The server copies the song from its own cache, so the client sends only the artist. Sets the visitor cookie if there is none.",
+        "security": [
+          {},
+          {
+            "visitorCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artistMbid",
+            "in": "path",
+            "required": true,
+            "description": "The artist's MusicBrainz ID, as the recommendation card has it",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The collection, with the artist's song",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match the parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sent from another site: writes are accepted only from the site's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The collection is full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The artist has no cached song to save yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the limit resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeSong",
+        "tags": [
+          "Collection"
+        ],
+        "summary": "Remove the artist's song: the Saved half of the toggle",
+        "description": "Idempotent: an artist who isn't saved, or a visitor without a cookie, changes nothing.",
+        "security": [
+          {},
+          {
+            "visitorCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artistMbid",
+            "in": "path",
+            "required": true,
+            "description": "The artist's MusicBrainz ID, as the recommendation card has it",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The collection, without the artist's song",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match the parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sent from another site: writes are accepted only from the site's own pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the limit resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Collection": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "itunesId": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "artistMbid": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "artist": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "previewUrl": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "A 30-second preview, when iTunes has one"
+                },
+                "artworkUrl": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "addedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": [
+                "itunesId",
+                "artistMbid",
+                "artist",
+                "title",
+                "previewUrl",
+                "artworkUrl",
+                "addedAt"
+              ],
+              "additionalProperties": false
+            },
+            "description": "In the order they were saved"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How many songs the collection can hold"
+          }
+        },
+        "required": [
+          "name",
+          "songs",
+          "limit"
+        ],
+        "additionalProperties": false,
+        "description": "The visitor's one collection: at most one song per artist"
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "statusMessage": {
+            "type": "string",
+            "description": "Safe to show to the visitor"
+          }
+        },
+        "required": [
+          "statusCode",
+          "statusMessage"
+        ],
+        "additionalProperties": false,
+        "description": "An error answer"
+      }
+    },
+    "securitySchemes": {
+      "visitorCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "visitor_id",
+        "description": "A random visitor ID, set by the first write that needs one. httpOnly: pages never read it."
+      }
+    }
+  }
+}

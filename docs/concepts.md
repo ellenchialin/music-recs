@@ -683,3 +683,39 @@ An earlier version passed a stand-in ID instead, the nil UUID `00000000-…`, re
 ```bash
 curl -s localhost:3000/api/collection
 ```
+
+## 27. An OpenAPI document for the Nitro API: one zod schema, three uses
+
+> **Frontend analogy**: a component's props types. A parent that passes the wrong prop fails to compile, and the types are also the component's documentation. An OpenAPI document is the props types of an API, written in a format any language can read: which URLs exist, what each one takes, and what it answers.
+
+The worker already has one (section 23). The public API is Nitro's, so the document that matters to other teams is this one, served at `/openapi.json`.
+
+**Why not Nitro's own `defineRouteMeta`?** Nitro reads the object you pass it *at build time*, as plain text: only literals survive. An imported zod schema becomes `undefined`. So every route would need its shapes written twice, once in zod and once in JSON Schema, and the two would drift apart. Instead, the shapes live in `server/contracts/`, and each one is used three times:
+
+| Use | Where | What it guarantees |
+|---|---|---|
+| Validate requests | The route: `collectionSongParams.parse(...)` | Bad input gets 400 before any code runs |
+| Write the document | `server/openapi/document.ts`: `z.toJSONSchema()` for each schema | The document describes exactly what is validated |
+| Check real answers | `tests/api/*.api.spec.ts`: `collectionResponse.parse(await res.json())` | What the server really sends matches the document |
+
+The third use is a **contract test**. Types alone can't catch drift: a service that starts returning an extra field still compiles. Its answer, though, fails `z.strictObject()` in the test. That is how the document stays honest.
+
+**Input and output.** `z.toJSONSchema(schema, { io: "input" })` describes what a *client sends*, before zod's transforms (`?seed=` as one ID or several). `io: "output"` describes what the *server sends*. Requests use input and answers use output.
+
+**Three tests keep the document true** (`server/openapi/document.test.ts`):
+- It is a valid OpenAPI 3.1 document: `@readme/openapi-parser` checks it.
+- Every file under `server/api/` has an operation. The test reads the folder, so a new route can't be forgotten. Routes not documented yet are listed by name, and that list may only shrink.
+- It matches the committed `public/openapi.json`, a file snapshot as in section 23. If a contract changes and nobody runs `pnpm openapi`, CI fails.
+
+**3.1 rather than 3.0.** OpenAPI 3.1 uses standard JSON Schema, which is what zod emits. 3.0 has its own dialect (`nullable: true` instead of `type: ["string", "null"]`). Nest's Swagger module still writes 3.0, which is why section 23 converts to it.
+
+**Alternatives**:
+- **Design-first**: write the YAML by hand, then generate code from it. Good when several teams agree on an API before anyone builds it. Here one person writes both sides, and code-first can't drift.
+- **`zod-openapi`**: a library that builds the whole document from zod. It is good, but the builder here is about 100 lines and shows what a document is made of.
+- **Nitro's `experimental.openAPI`**: it lists the routes automatically, but has no shapes, for the reason above.
+- **tRPC or oRPC**: typed calls from one TypeScript client, with no HTTP contract. They don't help a client written in another language.
+
+**See it**:
+- `pnpm dev`, then open http://localhost:3000/openapi.json.
+- Paste that file into https://editor.swagger.io to browse it and try the calls.
+- Change a description in `server/contracts/collection.ts` and run `pnpm test:unit`: the snapshot test fails. `pnpm openapi` rewrites the file.

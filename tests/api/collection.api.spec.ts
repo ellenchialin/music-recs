@@ -1,11 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import postgres from "postgres";
+import { collectionResponse } from "../../server/contracts/collection";
+import { errorResponse } from "../../server/contracts/error";
 import { E2E_DATABASE_URL } from "../e2e/outside-world";
 
 // Integration tests for /api/collection: real HTTP against the production build, the music_e2e
 // database seeded by tests/e2e/global-setup.ts, and the real cookie, CSRF and rate-limit code.
-// Each test's `request` has its own cookie jar, so each test is a new anonymous visitor
+// Each test's `request` has its own cookie jar, so each test is a new anonymous visitor.
+// Every answer is also checked against the contract public/openapi.json is built from, so the
+// document can't drift from what the server really sends
 
 const sql = postgres(E2E_DATABASE_URL, { max: 1, onnotice: () => {} });
 let artists: { mbid: string; itunesId: number }[] = [];
@@ -32,13 +36,22 @@ test.afterAll(async () => {
 const save = (request: APIRequestContext, artistMbid: string, headers?: Record<string, string>) =>
   request.put(`/api/collection/songs/${artistMbid}`, { headers });
 const unsave = (request: APIRequestContext, artistMbid: string) => request.delete(`/api/collection/songs/${artistMbid}`);
-const songIds = async (response: { json: () => Promise<{ songs: { itunesId: number }[] }> }) => (await response.json()).songs.map((s) => s.itunesId);
+type Response = Awaited<ReturnType<APIRequestContext["get"]>>;
+// The body of a 200, as the contract describes it (strict: an undocumented field fails)
+const collectionOf = async (response: Response) => {
+  expect(response.status()).toBe(200);
+  return collectionResponse.parse(await response.json());
+};
+const songIds = async (response: Response) => (await collectionOf(response)).songs.map((s) => s.itunesId);
+const expectError = async (response: Response, status: number) => {
+  expect(response.status()).toBe(status);
+  expect(errorResponse.parse(await response.json()).statusCode).toBe(status);
+};
 
 test("an empty collection for a visitor without a cookie, and no cookie is set by reading", async ({ request }) => {
   const res = await request.get("/api/collection");
 
-  expect(res.status()).toBe(200);
-  expect(await res.json()).toEqual({ name: "Saved", songs: [], limit: 20 });
+  expect(await collectionOf(res)).toEqual({ name: "Saved", songs: [], limit: 20 });
   expect(res.headers()["set-cookie"]).toBeUndefined();
 });
 
@@ -46,9 +59,8 @@ test("saving copies the song from the server's cache and starts an httpOnly visi
   const [artist] = artists;
   const res = await save(request, artist!.mbid);
 
-  expect(res.status()).toBe(200);
   expect(res.headers()["set-cookie"]).toMatch(/visitor_id=[0-9a-f-]{36};.*HttpOnly/i);
-  const body = await res.json();
+  const body = await collectionOf(res);
   expect(body.songs).toEqual([
     expect.objectContaining({ itunesId: artist!.itunesId, artistMbid: artist!.mbid, title: "E2E Song", addedAt: expect.any(String) }),
   ]);
@@ -64,23 +76,17 @@ test("saving the same song twice keeps one copy", async ({ request }) => {
 });
 
 test("an artist without a cached song answers 422", async ({ request }) => {
-  const res = await save(request, randomUUID());
-
-  expect(res.status()).toBe(422);
+  await expectError(await save(request, randomUUID()), 422);
 });
 
 test("a malformed artist ID answers 400", async ({ request }) => {
-  const res = await save(request, "not-an-mbid");
-
-  expect(res.status()).toBe(400);
+  await expectError(await save(request, "not-an-mbid"), 400);
 });
 
 test("the 21st song answers 409 and isn't saved", async ({ request }) => {
   for (const artist of artists.slice(0, 20)) expect((await save(request, artist.mbid)).status()).toBe(200);
 
-  const res = await save(request, artists[20]!.mbid);
-
-  expect(res.status()).toBe(409);
+  await expectError(await save(request, artists[20]!.mbid), 409);
   expect(await songIds(await request.get("/api/collection"))).toHaveLength(20);
 });
 
@@ -91,9 +97,7 @@ test("unsaving answers with the rest, and unsaving again changes nothing", async
   const first = await unsave(request, b!.mbid);
   const again = await unsave(request, b!.mbid);
 
-  expect(first.status()).toBe(200);
   expect(await songIds(first)).toEqual([a!.itunesId, c!.itunesId]);
-  expect(again.status()).toBe(200);
   expect(await songIds(again)).toEqual([a!.itunesId, c!.itunesId]);
 });
 
@@ -139,9 +143,7 @@ test("a forged cookie can't plant songs that cookieless visitors see or change (
 });
 
 test("a write from another site answers 403 and saves nothing (CSRF)", async ({ request }) => {
-  const res = await save(request, artists[0]!.mbid, { origin: "https://evil.example" });
-
-  expect(res.status()).toBe(403);
+  await expectError(await save(request, artists[0]!.mbid, { origin: "https://evil.example" }), 403);
   expect((await (await request.get("/api/collection")).json()).songs).toEqual([]);
 });
 
@@ -149,6 +151,6 @@ test("too many requests in a minute answer 429 with Retry-After", async ({ reque
   let res = await request.get("/api/collection");
   for (let i = 0; i < 60 && res.status() !== 429; i++) res = await request.get("/api/collection");
 
-  expect(res.status()).toBe(429);
+  await expectError(res, 429);
   expect(Number(res.headers()["retry-after"])).toBeGreaterThan(0);
 });

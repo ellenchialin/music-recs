@@ -18,6 +18,7 @@ Run `nvm use` first (Node 24; Nuxt doesn't support Homebrew's Node 25).
 | `pnpm test:e2e` | Playwright (`tests/e2e/`): builds, then tests against the built server on port 3100 and the `music_e2e` database, seeded from fixtures. Run `pnpm db:up` first; install the browser once with `pnpm exec playwright install chromium` |
 | `pnpm test:api` | Integration tests for API routes (`tests/api/*.api.spec.ts`): Playwright's `api` project, plain HTTP against the same build, port and `music_e2e` seed as `pnpm test:e2e` (which runs it too) |
 | `pnpm test:smoke` | Playwright against the live site (`tests/smoke/`, `playwright.smoke.config.ts`): each phase against the budgets in `tests/smoke/budgets.ts` (Core Web Vitals, Nielsen), desktop and a throttled phone. Real APIs; runs after each production deploy and weekly via `.github/workflows/smoke.yml` (the weekly run only reports budgets: `SMOKE_REPORT_ONLY=1`) |
+| `pnpm openapi` | Regenerate `public/openapi.json` (the Nitro API's OpenAPI document, served at `/openapi.json`) after changing a route's contract in `server/contracts/`; CI fails while it is stale |
 | `pnpm typecheck` | `nuxt typecheck` (vue-tsc), plus `tsc` for the Playwright files |
 | `pnpm lint` | ESLint (`@nuxt/eslint`) |
 | `pnpm --filter @music-recs/api dev` | The NestJS worker at http://localhost:3001 (Swagger UI at `/docs`); reads `../.env` |

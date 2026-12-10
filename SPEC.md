@@ -129,6 +129,8 @@ Every result is tagged with an `algo_version`.
 
 ## API (draft)
 
+The documented routes are described in OpenAPI 3.1 at `/openapi.json` (`public/openapi.json`, built from the zod schemas in `server/contracts/`).
+
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/artists/search?q=` | Autocomplete |
