@@ -4,9 +4,6 @@ import { z } from "zod";
 const apiEnvSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
-  // The job queues. The default is the Docker container (docker-compose.yml); a hosted Redis is
-  // usually rediss://, with TLS
-  REDIS_URL: z.url({ protocol: /^rediss?$/ }).default("redis://localhost:6380"),
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;

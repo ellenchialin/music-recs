@@ -4,7 +4,7 @@ Enter artists you like, or describe a vibe for an AI agent to find some → get 
 
 ## Stack
 
-Nuxt 4 (Vue 3) + strict TypeScript, Pinia, Tailwind, VueUse, Postgres 17 (Docker locally) + Drizzle ORM, zod, Vitest + `@nuxt/test-utils`, Playwright, pnpm, Node 24 LTS. Deployed on Vercel + Neon. `api/` is a long-running NestJS worker (pnpm workspace package `@music-recs/api`): job queues for work serverless can't do (MusicBrainz at 1 request a second, cache warming, trending). It shares `server/db/schema.ts` and the migrations; visitors only ever talk to Nitro.
+Nuxt 4 (Vue 3) + strict TypeScript, Pinia, Tailwind, VueUse, Postgres 17 (Docker locally) + Drizzle ORM, zod, Vitest + `@nuxt/test-utils`, Playwright, pnpm, Node 24 LTS. Deployed on Vercel + Neon. `api/` is a long-running NestJS worker (pnpm workspace package `@music-recs/api`): a job queue in Postgres for work serverless can't do (MusicBrainz at 1 request a second, cache warming and refreshing). It shares `server/db/schema.ts` and the migrations; visitors only ever talk to Nitro.
 
 ## Commands
 
@@ -22,10 +22,10 @@ Run `nvm use` first (Node 24; Nuxt doesn't support Homebrew's Node 25).
 | `pnpm typecheck` | `nuxt typecheck` (vue-tsc), plus `tsc` for the Playwright files |
 | `pnpm lint` | ESLint (`@nuxt/eslint`) |
 | `pnpm --filter @music-recs/api dev` | The NestJS worker at http://localhost:3001 (Swagger UI at `/docs`); reads `../.env` |
-| `pnpm --filter @music-recs/api test` | Its Vitest projects: `api-unit` (`api/src/**/*.test.ts`) and `api-int` (`api/test/*.int.test.ts`, the real Nest app with supertest against `music_test`, and its queues against Redis; run `pnpm db:up` first) |
+| `pnpm --filter @music-recs/api test` | Its Vitest projects: `api-unit` (`api/src/**/*.test.ts`) and `api-int` (`api/test/*.int.test.ts`, the real Nest app with supertest and its queue against `music_test`; run `pnpm db:up` first) |
 | `pnpm --filter @music-recs/api openapi` | Regenerate `api/openapi.json` after changing a route; CI fails while it is stale |
 | `pnpm --filter @music-recs/api typecheck` | `tsc` for `api/` (root `pnpm typecheck` doesn't cover it) |
-| `pnpm db:up` / `pnpm db:down` | Local Postgres 17 (Docker, port 5434; dev DB `music`, test DB `music_test`) and Redis 7 for the worker's queues (port 6380; tests use database 1) |
+| `pnpm db:up` / `pnpm db:down` | Local Postgres 17 (Docker, port 5434; dev DB `music`, test DB `music_test`) |
 | `pnpm db:generate` / `pnpm db:migrate` | Generate / apply migrations with drizzle-kit (schema in `server/db/schema.ts`) |
 | `pnpm db:explain-collections` | Seed `music_bench` (1M saved songs) and print each collections query's `EXPLAIN ANALYZE` with and without its index |
 | `pnpm db:studio` | Drizzle Studio for browsing tables |

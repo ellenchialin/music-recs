@@ -727,6 +727,8 @@ The shared TypeScript types in `shared/types/` still describe the same answers f
 
 ## 28. A job queue in Redis: work at an outside API's pace, with retries
 
+> **Replaced in Part 5c** by a queue in Postgres (section 31). Kept as the record of how BullMQ works; the files it names are gone.
+
 > **Frontend analogy**: a debounced, retried fetch queue, like the one you'd write so a search box doesn't hammer an API. Clicks go into a list, a single loop takes one item at a time, waits between them, and puts a failed one back with a delay. A job queue is that list, kept outside the process so it survives a restart and several processes can share it.
 
 **The problem.** MusicBrainz allows one request a second per IP, and often answers 503 "busy". When a visitor's request calls it directly, the visitor waits, and a 503 becomes an error on their page. Moving the call into a queue means nobody waits on it: the worker fills the cache tables (`mb_artists`), and the pages read from those.
@@ -754,12 +756,9 @@ The shared TypeScript types in `shared/types/` still describe the same answers f
 
 **Tested against the real thing** (`api/test/musicbrainz-queue.int.test.ts`): a real Redis (database 1, emptied before each test), the real `music_test`, and a fake MusicBrainz that records when it was called. Four jobs at once arrive at least 1000 ms apart. A 503 is called again a second later. A 400 is called once. Remove the limiter, and the gaps drop to 3 ms and the test fails.
 
-**See it**:
-- `pnpm db:up` (it starts Redis too), then `pnpm --filter @music-recs/api dev`.
-- `docker compose exec redis redis-cli monitor` prints every command BullMQ sends while jobs run.
-- `docker compose exec redis redis-cli --scan --pattern 'bull:musicbrainz:*'` lists the queue's keys.
-
 ## 29. Handing work to the worker: a table as the outbox, and timed jobs
+
+> **Changed in Part 5c** (section 31): the outbox table is now the queue itself, so nothing is handed over and the job schedulers are a timer in the worker. The reasons for a table Nitro writes still hold.
 
 > **Frontend analogy**: an offline-first app that can't reach the server writes the change to IndexedDB ("outbox"), and a background sync sends it later and deletes it once the server took it. Here Nitro is the app that can't reach the queue (Vercel has no Redis client), the table `artist_warm_requests` is the outbox, and the worker is the background sync.
 
@@ -795,7 +794,6 @@ The schedules are registered in `main.ts`, not in a module: the tests build the 
   ```bash
   docker compose exec db psql -U app -d music -c "insert into artist_warm_requests (mbid) select mbid from mb_artists where info_fetched_at is null limit 2 returning mbid"
   ```
-- List the schedules: `docker compose exec redis redis-cli --scan --pattern 'bull:maintenance:repeat*'`.
 
 ## 30. An aggregate query, and when an index helps it
 
@@ -843,3 +841,31 @@ The script runs the route's own SQL (`trendingQuery`), not a copy: an earlier co
 - Redis would earn its place with many writes and a live order (a game's leaderboard). Here it would be Redis for its own sake.
 
 **See it**: `pnpm db:explain-collections` prints both plans. `curl -i localhost:3000/api/trending` answers the list with its `cache-control` header, empty until two visitors save the same song. (Locally nothing caches it: the CDN exists only on Vercel.)
+
+## 31. Taking Redis out: the queue in Postgres
+
+> **Frontend analogy**: you added a state library for one list, then noticed the list was already in a `useState` you kept in sync with it. Deleting the library leaves one source of truth and nothing to sync.
+
+**What Redis was doing.** Only BullMQ's queue for the worker. And Postgres already held a queue: Nitro writes `artist_warm_requests`, the worker moved those rows into Redis every 10 seconds, then BullMQ handed them back to the same worker. Two queues, and a round trip between them.
+
+**What it cost, measured**: an idle worker (no visitors, no jobs) sent Redis about 1,100 commands in two minutes, mostly the 10-second hand-over round: about 24 million a month. Hosted Redis priced per command would charge for that while nobody uses the site. Plus a second service in Docker, CI and production, and a Redis database per test run.
+
+**What BullMQ gave, and what replaces it** (`api/src/warm/warm-queue.ts`):
+
+| BullMQ | Postgres queue |
+|---|---|
+| A limiter shared in Redis by every worker process | A loop in one process that waits 1.1 s after each lookup. Only one worker runs; a second would double the pace, which the comment says |
+| `attempts`, exponential `backoff` | Columns `attempts` and `run_after`: a temporary error sets `run_after = now + 2^attempts s`; the loop only takes due rows |
+| `UnrecoverableError`, and failed jobs kept a week | A 400 or the fifth failure deletes the row, with a warning in the log, and marks the artist as looked up so the hourly refresh waits 30 days before asking again (the review caught it asking every hour) |
+| Job ID for deduplication | The table's primary key, `mbid`, with `on conflict do nothing` |
+| Job schedulers | `setInterval` for the hourly refresh; it only inserts rows, so two would be harmless |
+| Jobs survive a restart (Redis's append-only file) | Rows are in Postgres; a lookup that stops halfway rolls back and runs again |
+
+**Taking the next job**: in one transaction, `select … where run_after <= now order by requested_at limit 1 for update skip locked`, look the artist up, then delete or reschedule the row. The row stays locked for the lookup, so no one else takes it; `SKIP LOCKED` lets another worker take the next artist instead of waiting. (Without it, Postgres still wouldn't hand out the same row twice: the second worker waits, sees the row gone, and takes the next. `SKIP LOCKED` is about waiting, not about duplicates, and the test checks exactly that.)
+
+**When Redis would earn its place again**: many workers sharing one rate limit, thousands of jobs a second, or jobs that need to fan out events. None is true for a site with a few visitors and one outside API at one request a second.
+
+**See it**: `pnpm db:up`, `pnpm db:migrate`, `pnpm --filter @music-recs/api dev`, then add two requests; within about 10 seconds (the idle loop's nap) the rows are gone and the artists have tags:
+```bash
+docker compose exec db psql -U app -d music -c "insert into artist_warm_requests (mbid) select mbid from mb_artists where info_fetched_at is null limit 2 returning mbid"
+```

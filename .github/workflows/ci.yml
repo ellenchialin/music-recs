@@ -44,18 +44,8 @@ jobs:
   # against Postgres and the check that api/openapi.json is up to date
   api:
     runs-on: ubuntu-latest
-    # The worker's queue tests need Redis too, on the same port as docker-compose.yml
     services:
       db: *postgres
-      redis:
-        image: redis:7
-        ports:
-          - 6380:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

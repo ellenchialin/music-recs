@@ -13,14 +13,16 @@ beforeEach(async () => {
 });
 
 describe("requestArtistWarm", () => {
-  it("leaves one request per artist for the worker, keeping the first one's time", async () => {
-    await requestArtistWarm(db, [id(1)], new Date("2026-12-10T10:00:00Z"));
-    await requestArtistWarm(db, [id(1), id(2)], new Date("2026-12-10T10:05:00Z"));
+  // Due at the given time, not the database's: the worker's tests and its clock decide what is due
+  it("leaves one request per artist for the worker, due at once, keeping the first one's time", async () => {
+    const [first, second] = [new Date("2026-12-10T10:00:00Z"), new Date("2026-12-10T10:05:00Z")];
+    await requestArtistWarm(db, [id(1)], first);
+    await requestArtistWarm(db, [id(1), id(2)], second);
 
     const rows = await db.select().from(artistWarmRequests).orderBy(artistWarmRequests.mbid);
     expect(rows).toEqual([
-      { mbid: id(1), requestedAt: new Date("2026-12-10T10:00:00Z") },
-      { mbid: id(2), requestedAt: new Date("2026-12-10T10:05:00Z") },
+      { mbid: id(1), requestedAt: first, attempts: 0, runAfter: first },
+      { mbid: id(2), requestedAt: second, attempts: 0, runAfter: second },
     ]);
   });
 

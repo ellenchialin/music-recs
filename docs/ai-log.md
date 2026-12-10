@@ -987,3 +987,23 @@ Reviewers: security-abuse, performance, abstraction-skeptic, eval-integrity; rul
 | 3 | Query shape | Count first, then the latest copy of the ten winners only (`lateral`), instead of five `array_agg` over every song in the window: about 30–37 ms instead of about 110 at a million saves, no sort spilled to disk | Adopted | Measured |
 | 4 | Recompute once a minute: CDN, a worker's snapshot table, or a Redis sorted set | CDN: `public, max-age=0, s-maxage=60, stale-while-revalidate=300`, set in the handler on success only (a test checks a 429 isn't cached) | Adopted | One header does what the snapshot table would, without a table, a schedule or waiting for the worker's deployment; Redis pays off with many writes and a live order, neither true here |
 | 5 | Move the search cache (Nitro's in-memory `defineCachedFunction`) to Redis or the CDN | Neither yet | Deferred | No measured problem: a cold instance repeats a MusicBrainz call at most. A CDN header for search would need a successful search in the API tests, which point MusicBrainz at a closed port; revisit with Part 6's deployment if misses show up |
+
+## 2026-12-10 · Part 5c: the worker's queue moves from Redis to Postgres
+
+| # | Question | Decision | Status | Why |
+|---|---|---|---|---|
+| 1 | Is Redis still needed? | No: its only use was BullMQ, behind a Postgres table that was already a queue. Measured an idle worker at about 1,100 Redis commands in two minutes (about 24 million a month), from the 10-second hand-over | Adopted | One worker, one outside API at one request a second, few visitors: none of what Redis is good at (many processes sharing a limit, high job rates). It cost a service in Docker, CI and production, and per-command pricing while idle |
+| 2 | Replacement | `artist_warm_requests` is the queue: `attempts` and `run_after` columns (migration 0018), one loop taking the oldest due row with `for update skip locked`, 1.1 s between lookups, backoff 2–16 s, five tries; the hourly refresh inserts rows | Adopted | Same behavior as the BullMQ version, covered by the same tests rewritten for the table |
+| 3 | Pace across processes | Kept in the process: run one worker | Adopted | A shared limit across processes was BullMQ's real advantage; the deployment has one worker. Revisit only with several |
+| 4 | Polling every 10 s while idle keeps a hosted database awake (Part 4 review S1) | Unchanged: still Part 6's decision | Open | Polling Postgres happened with Redis too (the hand-over round) |
+
+## 2026-12-10 · Review of Part 5c (`/review-panel`, the uncommitted Redis → Postgres change)
+
+Reviewers: security-abuse, performance, abstraction-skeptic, eval-integrity; ruled by judge.
+
+| # | Finding | Ruling | Action |
+|---|---|---|---|
+| S1 | Giving up on an artist deleted its row and left `info_fetched_at` alone, so it stayed the oldest stale artist and the hourly refresh asked MusicBrainz again every round: 24 calls in 24 hours for one artist answering 400. BullMQ had kept the failed job a week, which blocked this, so row 2 above ("same behavior") wasn't true | Must fix | Fixed: giving up marks the artist as looked up, as the no-match branch does, so it waits 30 days. Test in `api/test/warm-queue.int.test.ts` (24 → 1 call) |
+| S2 | `warmNext` keeps its transaction and row lock open for the whole MusicBrainz call (an `idle in transaction` connection while waiting), and the MusicBrainz client has no fetch timeout, so a hung call stalls the loop | Follow-up | With Part 6's Neon decision: claim the row by moving `run_after` (a lease), commit, call MusicBrainz, then settle it; add `AbortSignal.timeout` to the client. Worker-only: one connection of 10, no visitor path |
+| K1 | `WarmModule` has one provider and one importer | Rejected | One module per feature, like `DbModule` and `HealthModule` |
+| — | Unproven: two workers doubling the pace (row 3 accepts one worker), no index for the poll query (a few hundred rows), cache writes outside the transaction (idempotent, as before) | Rejected | None |

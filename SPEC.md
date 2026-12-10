@@ -20,7 +20,7 @@ Decisions already made are in `docs/ai-log.md`. When the spec and a decision dis
 | Styling | Tailwind CSS |
 | Utilities | VueUse |
 | Database | Postgres 17 + Drizzle ORM; Docker locally, Neon in production |
-| Job queues | Redis 7 + BullMQ, in the worker (`api/`) only: MusicBrainz at one request a second, retries |
+| Job queue | A Postgres table (`artist_warm_requests`) the worker (`api/`) works through: MusicBrainz at one request a second, retries with backoff. Redis and BullMQ until Part 5c (see `docs/ai-log.md`) |
 | Validation | zod for API input, external API responses and LLM output |
 | LLM | Claude Haiku 5.5 with structured output, only for writing reasons |
 | External data | MusicBrainz (artist search with disambiguation, MBIDs, tags, genre list, Apple Music links), ListenBrainz (similar artists, listener counts) and iTunes Search API (songs, previews, covers); none needs a key or user sign-in. Last.fm until December 2026, when its API went behind a paid plan |

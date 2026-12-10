@@ -192,7 +192,7 @@ describe("getRecommendations", () => {
 
     await getRecommendations(w.deps, { seeds: [id(1)], previews: "cached" });
 
-    expect(await db.select().from(artistWarmRequests)).toEqual([{ mbid: id(1), requestedAt: now }]);
+    expect(await db.select().from(artistWarmRequests)).toEqual([{ mbid: id(1), requestedAt: now, attempts: 0, runAfter: now }]);
   });
 
   it("leaves nothing for the worker when MusicBrainz answers", async () => {

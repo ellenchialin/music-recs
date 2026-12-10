@@ -1,0 +1,2 @@
+ALTER TABLE "artist_warm_requests" ADD COLUMN "attempts" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "artist_warm_requests" ADD COLUMN "run_after" timestamp with time zone DEFAULT now() NOT NULL;
