@@ -919,3 +919,14 @@ Junior full-stack listings ask for NestJS/Express with a layered API and OpenAPI
 | 3 | Keep `shared/types/` next to the zod contracts? | Keep them: the pages import them. The API contract tests catch drift between the two at runtime, since the strict schemas reject anything the server sends that they don't name | Adopted | Deriving the shared types from zod would touch every page; a type-equality test is the next step if they drift |
 | 4 | Contract tests for routes that need Claude or MusicBrainz | Check what the E2E build can really answer: the reasons and vibe streams stop with `off`, the MusicBrainz search answers 502. The search's 200 shares the schema checked through `/api/artists/known` | Adopted | Tests never call the real APIs or Claude |
 | 5 | The new Taste Check contract test broke the browser Taste Check test | Its round rated 5, 3, 1 into everyone's stats while the browser test, running alongside, expected both averages at 4.0. The API test now rates 4, 4, 4, which leaves the averages where they were in either order | Adopted | Tests that share one database share its totals: a parallel test may only add what can't change them |
+
+## 2026-12-10 · Part 4a: Redis and the MusicBrainz queue in the worker
+
+| # | Question | Claude's suggestion | Decision | Reason |
+|---|---|---|---|---|
+| 1 | Scope of Part 4 | 4a: Redis, the `musicbrainz` queue (rate limit, retries, deduplication) and one job, `warm-artist`. 4b: Nitro hands work to the worker through a Postgres table, and a repeatable job refreshes stale cache rows | Adopted | One part at a time |
+| 2 | What one job does | Looks up one artist (`getArtistsByMbid` for one MBID): one MusicBrainz request at most | Adopted | The limiter counts jobs, so a job that made several requests would break "one a second" |
+| 3 | Budget for the worker's calls | Not the site-wide budget in `external-budget.ts`: the worker has its own IP, and the queue's limiter keeps it at one a second | Adopted | MusicBrainz limits per IP; the budget exists because Vercel's IPs are shared |
+| 4 | Which failures are retried | No connection, 429 and 5xx: up to 5 tries, 1–8 s apart. Anything else fails at once (`UnrecoverableError`) | Adopted | A 400 fails the same way every time |
+| 5 | Redis port and test isolation | 127.0.0.1:6380 (like Postgres on 5434); tests use Redis database 1 and empty the queue before each test; `REDIS_URL` defaults to the container, so dev needs no `.env` change | Adopted | Dev jobs in database 0 survive the tests |
+| 6 | Seen against the real MusicBrainz | Five artists queued at once: MusicBrainz answered 503 "busy" four times; the jobs waited 1, 2, 4 s and all succeeded, never less than a second apart | Recorded | The retries were built for exactly this |

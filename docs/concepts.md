@@ -724,3 +724,37 @@ The shared TypeScript types in `shared/types/` still describe the same answers f
 - Load it into https://editor.swagger.io with File → Import file → `public/openapi.json`, to browse it and try the calls. Importing the file beats copying the page: a copy that misses the end loses `components.schemas`, and every `$ref` then fails with "Could not resolve reference". The editor (5.11) reads 3.2 but doesn't draw `itemSchema` yet, so the three streams show as `text/event-stream` without their events.
 - Change a description in `server/contracts/collection.ts` and run `pnpm test:unit`: the snapshot test fails. `pnpm openapi` rewrites the file.
 - Delete `score` from `recommendationsResponse` and run `pnpm test:api`: the contract test fails with `Unrecognized key: "score"`, because the server still sends it.
+
+## 28. A job queue in Redis: work at an outside API's pace, with retries
+
+> **Frontend analogy**: a debounced, retried fetch queue, like the one you'd write so a search box doesn't hammer an API. Clicks go into a list, a single loop takes one item at a time, waits between them, and puts a failed one back with a delay. A job queue is that list, kept outside the process so it survives a restart and several processes can share it.
+
+**The problem.** MusicBrainz allows one request a second per IP, and often answers 503 "busy". When a visitor's request calls it directly, the visitor waits, and a 503 becomes an error on their page. Moving the call into a queue means nobody waits on it: the worker fills the cache tables (`mb_artists`), and the pages read from those.
+
+**The pieces** (`api/src/musicbrainz/musicbrainz.queue.ts`):
+
+| Piece | What it is | Here |
+|---|---|---|
+| **Queue** | A list of jobs, stored in Redis | `musicbrainz` |
+| **Job** | One unit of work: a name and some JSON | `warm-artist` `{ mbid }`: fetch one artist's name and tags |
+| **Producer** | Code that adds jobs | `MusicbrainzJobs.warmArtist(mbid)` |
+| **Worker** (consumer) | A loop that takes the next job and runs it | `MusicbrainzProcessor.process(job)`, which calls the Nuxt app's own `getArtistsByMbid` |
+
+**Four settings carry the design:**
+- **Rate limiter**: `limiter: { max: 1, duration: 1000 }` means one job a second. BullMQ keeps the count in Redis, so the limit holds across processes: run three copies of the worker and MusicBrainz still sees one request a second. That only works if each job makes at most one request, so `warm-artist` looks up one artist.
+- **Retry with backoff**: `attempts: 5, backoff: exponential, 1000` means that after a failure the job waits 1 s, then 2 s, 4 s and 8 s. A 503 is "try later", so it is retried.
+- **Errors not worth retrying**: a 400 would fail the same way every time. Throwing BullMQ's `UnrecoverableError` fails the job at once instead of spending four more requests.
+- **Deduplication**: the job ID is `warm-artist-<mbid>`, so asking for an artist who is already waiting adds nothing. This is the queue's version of the idempotency in section 25. (BullMQ reserves `:` for its own key names, hence the dash.)
+
+**Why Redis, not another Postgres table?** This is the SQL vs NoSQL question in small:
+- **Postgres can be a queue.** `SELECT … FOR UPDATE SKIP LOCKED` lets several workers each take a different row, and libraries such as pg-boss build on it. You get one less service to run, and jobs live in the same transactions as the data.
+- **Redis is in memory and built for this.** It handles thousands of small writes a second, has timed keys (for delays and backoff), and sends events when jobs finish. BullMQ adds a shared rate limiter on top. A job queue is short-lived data that changes constantly, which is Redis's strength. Postgres's strength is data you keep, with relations and constraints.
+- **What Redis costs here**: one more service to run (Docker locally, a hosted Redis in production), and jobs that aren't in Postgres's transactions. That is why visitors' data never goes to Redis: the cache and the collections stay in Postgres. Only the work queue lives there, and losing it would cost only a re-fetch.
+- **Mongo** wouldn't help: the data is relational (artists, similar artists, songs) and needs transactions.
+
+**Tested against the real thing** (`api/test/musicbrainz-queue.int.test.ts`): a real Redis (database 1, emptied before each test), the real `music_test`, and a fake MusicBrainz that records when it was called. Four jobs at once arrive at least 990 ms apart. A 503 is called again a second later. A 400 is called once. Remove the limiter, and the gaps drop to 3 ms and the test fails.
+
+**See it**:
+- `pnpm db:up` (it starts Redis too), then `pnpm --filter @music-recs/api dev`.
+- `docker compose exec redis redis-cli monitor` prints every command BullMQ sends while jobs run.
+- `docker compose exec redis redis-cli --scan --pattern 'bull:musicbrainz:*'` lists the queue's keys.

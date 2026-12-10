@@ -18,5 +18,23 @@ services:
       timeout: 3s
       retries: 10
 
+  # The worker's job queues (api/). Not needed by Nitro, which never talks to Redis.
+  # 127.0.0.1 only, like Postgres: Redis has no password here
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    # appendonly: jobs survive a restart of the container
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   pgdata:
+  redisdata:
