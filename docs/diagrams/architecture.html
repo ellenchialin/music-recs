@@ -64,19 +64,19 @@
     <h1>How Music Recs works</h1>
 
     <div class="scroll">
-    <svg viewBox="0 52 960 524" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-title architecture-desc">
+    <svg viewBox="0 52 960 620" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-title architecture-desc">
       <title id="architecture-title">How Music Recs works</title>
-      <desc id="architecture-desc">Nuxt pages call API routes that rate-limit and validate each request. Four services: Recommendations builds the list; Reasons streams optional AI reasons from Claude Haiku; the taste agent lets Claude Haiku choose MusicBrainz and ListenBrainz lookups to find artists from a description; the Taste Check runs the blind test. All are backed by a Postgres cache that calls MetaBrainz (MusicBrainz and ListenBrainz) and iTunes on a miss.</desc>
+      <desc id="architecture-desc">Nuxt pages call API routes that rate-limit and validate each request. Five services: Recommendations builds the list; Reasons streams optional AI reasons from Claude Haiku; the taste agent lets Claude Haiku choose MusicBrainz and ListenBrainz lookups to find artists from a description; the Taste Check runs the blind test; Saved songs keeps each visitor's saved songs and counts the top saves. All read and write Postgres, which holds the ratings and saved songs and caches MetaBrainz (MusicBrainz and ListenBrainz) and iTunes data, calling them on a miss.</desc>
       <defs>
         <marker id="architecture-arrow" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
           <polygon points="0 0, 10 4, 0 8" fill="#131f39"/>
         </marker>
       </defs>
 
-      <rect y="52" width="960" height="524" fill="#f8527e"/>
+      <rect y="52" width="960" height="620" fill="#f8527e"/>
 
       <!-- Zones -->
-      <rect x="192" y="76" width="392" height="396" fill="none" stroke="#131f39" stroke-width="2" stroke-dasharray="2,5"/>
+      <rect x="192" y="76" width="392" height="492" fill="none" stroke="#131f39" stroke-width="2" stroke-dasharray="2,5"/>
       <rect x="204" y="69" width="168" height="14" fill="#f8527e"/>
       <text x="212" y="80" class="eyebrow-svg" fill="#131f39">VERCEL · NUXT SERVER</text>
 
@@ -89,20 +89,23 @@
       <line x1="344" y1="320" x2="398" y2="320" stroke="#131f39" stroke-width="3" marker-end="url(#architecture-arrow)"/>
       <line x1="568" y1="320" x2="622" y2="320" stroke="#131f39" stroke-width="3" marker-end="url(#architecture-arrow)"/>
 
-      <!-- Routes → Reasons, the agent and the Taste Check -->
+      <!-- Routes → Reasons, the agent, the Taste Check and Saved songs -->
       <path d="M 344,304 H 364 Q 372,304 372,296 V 136 Q 372,128 380,128 H 398" fill="none" stroke="#131f39" stroke-width="2" marker-end="url(#architecture-arrow)"/>
       <path d="M 372,232 Q 372,224 380,224 H 398" fill="none" stroke="#131f39" stroke-width="2" marker-end="url(#architecture-arrow)"/>
       <path d="M 344,336 H 364 Q 372,336 372,344 V 408 Q 372,416 380,416 H 398" fill="none" stroke="#131f39" stroke-width="2" marker-end="url(#architecture-arrow)"/>
+      <path d="M 372,400 V 504 Q 372,512 380,512 H 398" fill="none" stroke="#131f39" stroke-width="2" marker-end="url(#architecture-arrow)"/>
 
       <!-- Reasons and the agent → Claude (optional). The agent's line passes under the cache line -->
       <line x1="568" y1="116" x2="806" y2="116" stroke="#131f39" stroke-width="2" stroke-dasharray="8,5" marker-end="url(#architecture-arrow)"/>
       <line x1="568" y1="212" x2="806" y2="212" stroke="#131f39" stroke-width="2" stroke-dasharray="8,5" marker-end="url(#architecture-arrow)"/>
       <rect x="664" y="206" width="16" height="12" fill="#f8527e"/>
 
-      <!-- Reasons, the agent and the Taste Check → cache -->
+      <!-- Reasons, the agent, the Taste Check and Saved songs → Postgres. Saved songs joins the
+           Taste Check's line -->
       <path d="M 568,148 H 664 Q 672,148 672,156 V 286" fill="none" stroke="#131f39" stroke-width="2" marker-end="url(#architecture-arrow)"/>
       <path d="M 568,240 H 664 Q 672,240 672,248" fill="none" stroke="#131f39" stroke-width="2"/>
       <path d="M 568,416 H 664 Q 672,416 672,408 V 354" fill="none" stroke="#131f39" stroke-width="2" marker-end="url(#architecture-arrow)"/>
+      <path d="M 568,512 H 664 Q 672,512 672,504 V 410" fill="none" stroke="#131f39" stroke-width="2"/>
 
       <!-- Cache → MetaBrainz and iTunes on a miss -->
       <line x1="760" y1="312" x2="806" y2="312" stroke="#131f39" stroke-width="2" marker-end="url(#architecture-arrow)"/>
@@ -150,12 +153,19 @@
       <text x="484" y="426" class="name" fill="#131f39" text-anchor="middle">Taste Check</text>
       <text x="484" y="440" class="sub" fill="#29374d" text-anchor="middle">blind test · 1–5 ratings</text>
 
+      <!-- Node: Saved songs -->
+      <rect x="400" y="480" width="168" height="64" fill="#f2efe9" stroke="#131f39" stroke-width="3"/>
+      <rect x="408" y="488" width="40" height="12" fill="none" stroke="#131f39" stroke-width="1.5"/>
+      <text x="428" y="497" class="tag" fill="#131f39" text-anchor="middle">SAVES</text>
+      <text x="484" y="522" class="name" fill="#131f39" text-anchor="middle">Saved songs</text>
+      <text x="484" y="536" class="sub" fill="#29374d" text-anchor="middle">Save · remove · Top saves</text>
+
       <!-- Node: Postgres -->
       <rect x="624" y="288" width="136" height="64" fill="#533852" stroke="#131f39" stroke-width="3"/>
       <rect x="632" y="296" width="36" height="12" fill="none" stroke="#f2efe9" stroke-width="1.5"/>
       <text x="650" y="305" class="tag" fill="#f2efe9" text-anchor="middle">NEON</text>
       <text x="692" y="330" class="name" fill="#f2efe9" text-anchor="middle">Postgres</text>
-      <text x="692" y="344" class="sub" fill="#f2efe9" text-anchor="middle">cache · 30-day TTL</text>
+      <text x="692" y="344" class="sub" fill="#f2efe9" text-anchor="middle">cache · ratings · saves</text>
 
       <!-- Node: Claude Haiku, spanning the two services that use it -->
       <rect x="808" y="96" width="128" height="160" fill="#131f39" stroke="#131f39" stroke-width="3"/>
@@ -179,24 +189,24 @@
       <text x="872" y="432" class="sub" fill="#b7bccb" text-anchor="middle">previews, covers</text>
 
       <!-- Legend strip -->
-      <line x1="32" y1="508" x2="928" y2="508" stroke="#131f39" stroke-width="1.5"/>
-      <text x="32" y="528" class="eyebrow-svg" fill="#131f39">LEGEND</text>
+      <line x1="32" y1="604" x2="928" y2="604" stroke="#131f39" stroke-width="1.5"/>
+      <text x="32" y="624" class="eyebrow-svg" fill="#131f39">LEGEND</text>
 
-      <rect x="32" y="542" width="14" height="10" fill="#1ec8bc" stroke="#131f39" stroke-width="1.5"/>
-      <text x="52" y="551" class="legend" fill="#131f39">Core service</text>
-      <rect x="148" y="542" width="14" height="10" fill="#f2efe9" stroke="#131f39" stroke-width="1.5"/>
-      <text x="168" y="551" class="legend" fill="#131f39">App code</text>
-      <rect x="248" y="542" width="14" height="10" fill="#533852" stroke="#131f39" stroke-width="1.5"/>
-      <text x="268" y="551" class="legend" fill="#131f39">Database</text>
-      <rect x="348" y="542" width="14" height="10" fill="#131f39" stroke="#131f39" stroke-width="1.5"/>
-      <text x="368" y="551" class="legend" fill="#131f39">External API</text>
+      <rect x="32" y="638" width="14" height="10" fill="#1ec8bc" stroke="#131f39" stroke-width="1.5"/>
+      <text x="52" y="647" class="legend" fill="#131f39">Core service</text>
+      <rect x="148" y="638" width="14" height="10" fill="#f2efe9" stroke="#131f39" stroke-width="1.5"/>
+      <text x="168" y="647" class="legend" fill="#131f39">App code</text>
+      <rect x="248" y="638" width="14" height="10" fill="#533852" stroke="#131f39" stroke-width="1.5"/>
+      <text x="268" y="647" class="legend" fill="#131f39">Database</text>
+      <rect x="348" y="638" width="14" height="10" fill="#131f39" stroke="#131f39" stroke-width="1.5"/>
+      <text x="368" y="647" class="legend" fill="#131f39">External API</text>
 
-      <line x1="476" y1="547" x2="504" y2="547" stroke="#131f39" stroke-width="3" marker-end="url(#architecture-arrow)"/>
-      <text x="512" y="551" class="legend" fill="#131f39">Main request path</text>
-      <line x1="632" y1="547" x2="660" y2="547" stroke="#131f39" stroke-width="2" marker-end="url(#architecture-arrow)"/>
-      <text x="668" y="551" class="legend" fill="#131f39">Request</text>
-      <line x1="736" y1="547" x2="764" y2="547" stroke="#131f39" stroke-width="2" stroke-dasharray="8,5" marker-end="url(#architecture-arrow)"/>
-      <text x="772" y="551" class="legend" fill="#131f39">Optional (API key, daily cap)</text>
+      <line x1="476" y1="643" x2="504" y2="643" stroke="#131f39" stroke-width="3" marker-end="url(#architecture-arrow)"/>
+      <text x="512" y="647" class="legend" fill="#131f39">Main request path</text>
+      <line x1="632" y1="643" x2="660" y2="643" stroke="#131f39" stroke-width="2" marker-end="url(#architecture-arrow)"/>
+      <text x="668" y="647" class="legend" fill="#131f39">Request</text>
+      <line x1="736" y1="643" x2="764" y2="643" stroke="#131f39" stroke-width="2" stroke-dasharray="8,5" marker-end="url(#architecture-arrow)"/>
+      <text x="772" y="647" class="legend" fill="#131f39">Optional (API key, daily cap)</text>
     </svg>
     </div>
   </div>

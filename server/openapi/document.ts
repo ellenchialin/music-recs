@@ -174,7 +174,7 @@ const routes: Route[] = [
     path: "/api/trending",
     operationId: "getTrending",
     tag: "Collection",
-    summary: "The songs saved most this week, over all visitors",
+    summary: "The songs saved most of all time, over all visitors",
     ok: { description: "At most 10 songs, each saved by at least two visitors", schema: "Trending" },
   },
   {

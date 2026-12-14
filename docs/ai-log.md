@@ -1063,6 +1063,16 @@ Reviewers: security-abuse, eval-integrity, a11y, performance, abstraction-skepti
 | 4 | Kept the route's "no cookie → 404" check although removing it alone keeps the tests green | The service's `visitor_id` match refuses the same request; two layers on purpose. Removing both turns the test red |
 | 5 | No bug found | Every guarantee the README states held over HTTP |
 
+## 2026-12-14 · Part 9: the README
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | Three new sections, The API (endpoints, the layers, one request walked through), Data (constraints, concurrency, measured indexes, why only SQL) and Testing (five layers, counts, what each proves), placed after the Taste Check | The product comes first; the engineering follows for readers who look for it. Each claim points to code, a test or a measurement |
+| 2 | Name Nitro's role ("h3 plays the role Express plays") instead of adding Express | One sentence answers "which Node framework?"; a second server would need its own answer to "why two?" |
+| 3 | Every number from a run on 2026-12-14: 691 Vitest (257 unit, 181 database, 253 components), 39 Playwright (31 API, 8 browser), 21 migrations, the index timings in this log | "About 500 tests" had gone stale; exact counts can be checked |
+| 4 | Checked by following the README in a fresh clone against an empty database: install, all 21 migrations, dev server, the home, saved-songs and top-saves pages, `/openapi.json` | It found the OpenAPI version was 3.2, not 3.1. `pnpm db:up` was skipped there: the running container already holds port 5434 |
+| 5 | `/api/trending`'s OpenAPI summary still said "this week" (left over from Part 7) | Fixed to "of all time" and regenerated |
+
 ## 2026-12-14 · A full collection is told on the heart
 
 | # | Decision | Why |
