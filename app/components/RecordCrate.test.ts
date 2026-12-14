@@ -359,15 +359,22 @@ describe("RecordCrate", () => {
       expect(saveButton(wrapper).exists()).toBe(false);
     });
 
-    it("says the collection is full instead of saving a 21st song", async () => {
-      serve(saved(20));
+    // The reason sits on the heart itself (SaveHeart.test.ts), not in the line under the record
+    it("disables the heart when the collection is full, without asking the server", async () => {
+      let puts = 0;
+      serve(saved(20), () => {
+        puts++;
+        return {};
+      });
       const wrapper = await mountSaveable();
-      await vi.waitFor(() => expect(useCollectionStore().loaded).toBe(true));
+      await vi.waitFor(() => expect(saveButton(wrapper).attributes("aria-disabled")).toBe("true"));
 
       await saveButton(wrapper).trigger("click");
 
+      expect(puts).toBe(0);
       expect(saveButton(wrapper).attributes("aria-pressed")).toBe("false");
-      expect(info(wrapper).text()).toContain("Your collection is full");
+      expect(wrapper.get('[data-testid="full-tip"]').text()).toContain("Your collection is full");
+      expect(info(wrapper).text()).not.toContain("Your collection is full");
     });
 
     it("goes back to Save and says so when saving fails", async () => {

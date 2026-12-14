@@ -93,7 +93,7 @@ Every result is tagged with an `algo_version`.
 - Saving a saved song or removing a missing one succeeds and changes nothing. Reading never creates the visitor cookie.
 - Trending (`GET /api/trending`): the 10 songs saved most of all time (so a quiet week doesn't empty the list), over all visitors, each saved by at least two visitors and still saved. One address can make at most 20 new visitors an hour: a visitor is only a cookie, so this keeps one script from posing as a crowd. The list is the same for everyone and may be a minute old (cached at the CDN). Most saves first; a tie goes to the song saved most recently.
 - Pages: `/collection` lists the visitor's saved songs (play, remove; "n of 20"). `/trending` ("Top saves") lists the trending songs (play, save). There is still no site-wide nav: the recommendations header links "Saved (n) →" next to "Fit your taste? →"; the home page links "Your saved songs (n) →" under Recommend only once something is saved, and "Top saves →" at the far right of the By artist / By vibe row only once something is trending, so neither leads to an empty page.
-- Save answers at once and the button shows the visitor's last click while the write is on its way; writes go one at a time in click order. A failed save goes back to Save and says so; a full collection says so without asking the server.
+- Save answers at once and the button shows the visitor's last click while the write is on its way; writes go one at a time in click order. A failed save goes back to Save and says so; with a full collection an unsaved heart is disabled, and why ("Your collection is full · See it") opens in a tip under it on mouse hover, a tap, or Enter; a saved heart can still be removed.
 
 ## Anonymous identity and privacy
 

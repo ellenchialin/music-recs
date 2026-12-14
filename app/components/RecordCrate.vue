@@ -224,7 +224,7 @@ const appleMusicUrl = computed(() => {
               @pointerdown.stop
               @click.stop
             >
-              <SaveHeart :saved="isSaved" :label="`${trackTitle} by ${current.artist}`" @toggle="toggleSave" />
+              <SaveHeart :saved="isSaved" :full="collection.isFull" :label="`${trackTitle} by ${current.artist}`" @toggle="toggleSave" />
             </motion.div>
           </AnimatePresence>
         </motion.div>
@@ -378,12 +378,10 @@ const appleMusicUrl = computed(() => {
       </div>
 
       <!-- Explore is hidden at the deepest level rather than disabled; the breadcrumb goes back.
-           A failed save or a full collection takes its place until the next click -->
+           A failed save takes its place until the next click. A full collection is told on the
+           heart itself -->
       <div class="mt-2 flex h-7 items-center justify-center" aria-live="polite">
-        <p v-if="saveError === 'full'" class="min-w-0 truncate text-sm font-medium sm:text-base">
-          Your collection is full · <NuxtLink to="/collection" class="font-bold underline underline-offset-4">See it</NuxtLink>
-        </p>
-        <p v-else-if="saveError === 'failed'" class="min-w-0 truncate text-sm font-medium sm:text-base">Couldn't save. Try again</p>
+        <p v-if="saveError === 'failed'" class="min-w-0 truncate text-sm font-medium sm:text-base">Couldn't save. Try again</p>
         <p v-else-if="notice" class="text-sm font-medium sm:text-base">{{ notice }}</p>
         <button
           v-else-if="canExplore"

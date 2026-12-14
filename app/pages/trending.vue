@@ -38,7 +38,6 @@ useHead({ title: "Top saves · Music Recs" });
       <p class="mt-1">The songs most listeners have saved. Each one by at least two.</p>
       <p aria-live="polite" class="mt-1 min-h-6 text-sm font-medium">
         <template v-if="collection.error?.kind === 'failed'">Couldn't save. Try again</template>
-        <template v-else-if="collection.error?.kind === 'full'">Your collection is full. Remove a song to save another</template>
       </p>
 
       <p v-if="error" class="mt-3">Couldn't load the top saves.</p>
@@ -57,7 +56,7 @@ useHead({ title: "Top saves · Music Recs" });
             <p class="text-xs font-bold">{{ song.saves }} saves</p>
           </div>
           <SongPlayButton :url="song.previewUrl" :label="label(song)" />
-          <SaveHeart :saved="collection.isSaved(song.artistMbid)" :label="label(song)" @toggle="collection.toggle(song.artistMbid)" />
+          <SaveHeart :saved="collection.isSaved(song.artistMbid)" :full="collection.isFull" :label="label(song)" @toggle="collection.toggle(song.artistMbid)" />
         </li>
       </ol>
     </main>

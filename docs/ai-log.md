@@ -1063,3 +1063,14 @@ Reviewers: security-abuse, eval-integrity, a11y, performance, abstraction-skepti
 | 4 | Kept the route's "no cookie → 404" check although removing it alone keeps the tests green | The service's `visitor_id` match refuses the same request; two layers on purpose. Removing both turns the test red |
 | 5 | No bug found | Every guarantee the README states held over HTTP |
 
+## 2026-12-14 · A full collection is told on the heart
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | With 20 songs saved, an unsaved heart is disabled and "Your collection is full · See it" opens in a tip under it; the line under the record no longer says it (my call). Same on /trending | The reason sits where the visitor tried to act, and the line under the record stays for Explore |
+| 2 | `aria-disabled`, not `disabled` | A disabled button takes no hover, focus or tap, so a phone could never show why. A screen reader hears "Your collection is full" as the heart's description |
+| 3 | Opens on mouse hover, on a tap (phones have no hover), or with Enter; closes on a second tap, a tap elsewhere, Escape, or the mouse leaving | Same as the AI reason's tooltip. A tap's `pointerenter` is ignored, or the tap would open the tip and its click close it (the phone test fails without that check) |
+| 4 | A mouse click on a heart whose tip the hover opened keeps it open | Found in the browser: a mouse hovers before it clicks, so a click asking why closed the tip at once |
+| 5 | The gap between heart and tip is padding inside the tip | The mouse crosses it on the way to "See it"; as margin it left the hover area and closed the tip |
+| 6 | Phone checked with Playwright's `tap()` (real touch events) at 375 px; the disabled heart is tapped with `force`, since Playwright waits for an `aria-disabled` element to become enabled | The browser pane sends mouse clicks even in its phone size |
+
