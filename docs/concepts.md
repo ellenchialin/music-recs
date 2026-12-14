@@ -926,3 +926,27 @@ docker compose exec db psql -U app -d music -c "insert into artist_warm_requests
 
 **How to check it yourself**: open `/collection`, then in DevTools set the network to "Slow 3G" and press Save on a trending song three times quickly. The button settles on Saved, and the Network tab shows PUT, DELETE, PUT, each starting after the previous one ends.
 
+
+## 34. API integration tests, and checking that a test can fail
+
+**Frontend analogy**: a component test mounts the component and clicks it; an API integration test does the same to the server: it sends real HTTP requests to the built app (the way `fetch` in the page would) and reads the answer and the database. Nothing inside is mocked: the cookie code, the CSRF check, zod validation and the Postgres transaction all run.
+
+**What each layer proves for the Taste Check**:
+- `server/services/blind-tests.db.test.ts` calls the service directly: the rules themselves (three songs, one or two recommended, the control genre, one rating per round).
+- `tests/api/blind-tests.api.spec.ts` goes through the route: which status code a client gets (400, 403, 404, 409), who the cookie says you are, and that a refused request leaves the database as it was. A service test can't see these, because the route decides them.
+
+**Checking that a test can fail (a mutation check)**: a new test that passes at once could be passing for the wrong reason. So remove the guard it's meant to protect, rebuild, and watch it turn red; then put the guard back. For the Taste Check:
+
+| Guard removed | Test that turned red |
+|---|---|
+| `rated_at is null` in the rating update | rated once (409, first rating stays); two ratings at once (200 + 409) |
+| `visitor_id = …` in the rating update | another visitor's round answers 404 |
+| `assertSameOrigin` in both routes | 403 from another site, nothing written |
+| The ratings schema (three whole numbers, 1–5) | invalid ratings answer 400 |
+| The route's "no cookie → 404" check | none: the update's `visitor_id` match refuses it too. Removing both turns "rating without a cookie" red (200 instead of 404) |
+
+The last row is the useful kind of surprise: the test is green because there are two layers, not because it can't fail.
+
+**Two ratings at once**: the test sends both with `Promise.all`. The update claims the round with `where rated_at is null`, so Postgres lets only one of them match; the other finds it already rated and answers 409. Without that condition the test turns red: the second rating isn't refused.
+
+**How to check it yourself**: `pnpm db:up`, then `pnpm test:api`. To see one go red, delete `, isNull(blindTests.ratedAt)` in `server/services/blind-tests.ts`, run `pnpm test:api` again (it rebuilds), and restore the line with `git checkout server/services/blind-tests.ts`.

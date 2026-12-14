@@ -1051,3 +1051,15 @@ Reviewers: security-abuse, eval-integrity, a11y, performance, abstraction-skepti
 | — | No loading status on /trending, saves not announced, the heart losing focus when the record changes under it, Remove's target size, 200% zoom | Rejected (unproven) | Open | No test showed them |
 | — | Performance: extra requests on home, possible layout shift, all-time cost, /trending LCP | Rejected (unproven) | Open | Nothing measured; the all-time cost is decision #8 above, and S1 removed the database work behind one of the requests |
 
+## 2026-12-14 · Part 8: Taste Check API integration tests
+
+`tests/api/blind-tests.api.spec.ts`: 9 tests through the built server's HTTP, for what only the route decides. The rules themselves stay in the service tests.
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | Test status codes, cookie ownership, CSRF and "a refused request writes nothing"; don't repeat the service tests' round composition | Each layer tests what it decides; duplicates would fail together and say nothing new |
+| 2 | Every rating that goes through is 4, 4, 4 | Stats are shared by all tests, and the browser test running alongside expects both averages at 4.0 |
+| 3 | Mutation-checked: each guard removed, rebuilt, and its test seen red (table in concepts §34) | A new test that passes at once might be passing for the wrong reason |
+| 4 | Kept the route's "no cookie → 404" check although removing it alone keeps the tests green | The service's `visitor_id` match refuses the same request; two layers on purpose. Removing both turns the test red |
+| 5 | No bug found | Every guarantee the README states held over HTTP |
+
