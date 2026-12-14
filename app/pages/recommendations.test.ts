@@ -209,6 +209,15 @@ describe("recommendations page", () => {
     expect(link.attributes("href")).toBe(`/taste-check?${SEEDS_HREF}`);
   });
 
+  it("links to the saved songs with how many there are", async () => {
+    useCollectionStore().$patch({ songs: [], loaded: true });
+    const page = await open(SEEDS);
+    await vi.waitFor(() => expect(recordNames(page)).toHaveLength(2));
+    const link = page.findAll("a").find((a) => a.attributes("href") === "/collection")!;
+    expect(link.text()).toBe("Saved (0) →");
+    useCollectionStore().$patch({ loaded: false });
+  });
+
   it("explores by adding a level to the URL", async () => {
     const page = await open(SEEDS);
     await vi.waitFor(() => expect(recordNames(page)).toHaveLength(2));

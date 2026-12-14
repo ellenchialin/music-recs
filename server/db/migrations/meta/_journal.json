@@ -141,6 +141,13 @@
       "when": 1796891848401,
       "tag": "0019_drop_artist_warm_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797222166696,
+      "tag": "0020_right_pride",
+      "breakpoints": true
     }
   ]
 }

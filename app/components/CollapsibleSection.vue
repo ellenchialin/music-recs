@@ -24,7 +24,7 @@ const small = computed(() => props.size === "small");
         type="button"
         :aria-expanded="open"
         :aria-controls="regionId"
-        class="flex items-center text-left focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ink"
+        class="flex items-center text-left focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ink"
         :class="small ? 'gap-1.5 underline underline-offset-4' : 'w-full justify-between gap-4'"
         @click="open = !open"
       >

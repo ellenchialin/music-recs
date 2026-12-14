@@ -79,9 +79,11 @@ export const RATE_LIMITS = {
   // Each run makes several model calls; a person rewording their description a few times fits
   describe: { limit: 6, windowMs: 60_000 },
   // Only our own database, but it writes: enough to save a whole page and rearrange it, not enough
-  // for a script to churn rows (and the trending counts built on them)
+  // for a script to churn rows (and the trending counts built on them). A read without a cookie isn't
+  // counted: its answer is a constant that needs no database
   collection: { limit: 60, windowMs: 60_000 },
-  // One grouped query over a week of saves; a page asks once
+  // One grouped query over every save (~175–215 ms at a million), usually answered by the CDN; a page
+  // asks once
   trending: { limit: 30, windowMs: 60_000 },
   // Saves that make a new visitor (no cookie yet), per hour: trending counts visitors, so this
   // bounds how many one address can mint (review S1). A person needs one; a shared address a few

@@ -106,6 +106,17 @@ function onReasonPointer(event: PointerEvent, open: boolean) {
   if (event.pointerType === "mouse") tipOpen.value = open;
 }
 
+// Save keeps a record's song in the visitor's collection (/collection). Only records with an
+// artist ID and a song: the server saves the song it has cached for that artist
+const collection = useCollectionStore();
+onMounted(() => void collection.load());
+const canSave = computed(() => Boolean(current.value.mbid && current.value.track));
+const isSaved = computed(() => Boolean(current.value.mbid && collection.isSaved(current.value.mbid)));
+const saveError = computed(() => (collection.error && collection.error.artistMbid === current.value.mbid ? collection.error.kind : null));
+function toggleSave() {
+  if (current.value.mbid) void collection.toggle(current.value.mbid);
+}
+
 const appleMusicUrl = computed(() => {
   const term = [current.value.artist, current.value.track?.title].filter(Boolean).join(" ");
   return `https://music.apple.com/tw/search?term=${encodeURIComponent(term)}`;
@@ -118,7 +129,7 @@ const appleMusicUrl = computed(() => {
     aria-roledescription="carousel"
     aria-label="Recommended artists"
     tabindex="0"
-    class="flex h-full min-h-0 flex-col items-center gap-4 focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-8 focus-visible:outline-ink short-landscape:flex-row short-landscape:gap-8"
+    class="flex h-full min-h-0 flex-col items-center gap-4 focus-visible:outline-3 focus-visible:outline-offset-8 focus-visible:outline-ink short-landscape:flex-row short-landscape:gap-8"
     @keydown="onKeydown"
   >
     <!-- The cover is the smallest of 68% width, full height and 22rem. In two columns, side covers are
@@ -199,6 +210,23 @@ const appleMusicUrl = computed(() => {
             :animate="{ opacity: placement(i).dim }"
             :transition="spring.smooth"
           />
+          <!-- Save rides on the selected cover itself, so it travels with it. It leaves at once when
+               the cover stops being selected and comes back once the next one has slid into place.
+               Its pointerdown would otherwise start dragging the covers -->
+          <AnimatePresence>
+            <motion.div
+              v-if="i === active && canSave"
+              class="absolute top-2 right-2"
+              :initial="{ opacity: 0, scale: 0.6 }"
+              :animate="{ opacity: 1, scale: 1 }"
+              :exit="{ opacity: 0, scale: 0.6, transition: { duration: 0.1 } }"
+              :transition="{ ...spring.snappy, delay: 0.2 }"
+              @pointerdown.stop
+              @click.stop
+            >
+              <SaveHeart :saved="isSaved" :label="`${trackTitle} by ${current.artist}`" @toggle="toggleSave" />
+            </motion.div>
+          </AnimatePresence>
         </motion.div>
       </motion.div>
     </div>
@@ -239,7 +267,7 @@ const appleMusicUrl = computed(() => {
               <button
                 v-else-if="reasonText"
                 type="button"
-                class="flex max-w-full min-w-0 items-center gap-1.5 text-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                class="flex max-w-full min-w-0 items-center gap-1.5 text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 :aria-expanded="tipOpen"
                 :aria-describedby="tipOpen ? tipId : undefined"
                 @click="tipOpen = !tipOpen"
@@ -349,9 +377,14 @@ const appleMusicUrl = computed(() => {
         </button>
       </div>
 
-      <!-- Hidden at the deepest level rather than disabled; the breadcrumb goes back -->
+      <!-- Explore is hidden at the deepest level rather than disabled; the breadcrumb goes back.
+           A failed save or a full collection takes its place until the next click -->
       <div class="mt-2 flex h-7 items-center justify-center" aria-live="polite">
-        <p v-if="notice" class="text-sm font-medium sm:text-base">{{ notice }}</p>
+        <p v-if="saveError === 'full'" class="min-w-0 truncate text-sm font-medium sm:text-base">
+          Your collection is full · <NuxtLink to="/collection" class="font-bold underline underline-offset-4">See it</NuxtLink>
+        </p>
+        <p v-else-if="saveError === 'failed'" class="min-w-0 truncate text-sm font-medium sm:text-base">Couldn't save. Try again</p>
+        <p v-else-if="notice" class="text-sm font-medium sm:text-base">{{ notice }}</p>
         <button
           v-else-if="canExplore"
           type="button"

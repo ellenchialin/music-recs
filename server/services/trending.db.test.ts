@@ -35,10 +35,10 @@ async function saved(itunesId: number, count: number, ago: number, song: { title
   }
 }
 
-const songs = async () => (await getTrending({ db, now })).songs.map((s) => [s.itunesId, s.saves]);
+const songs = async () => (await getTrending({ db })).songs.map((s) => [s.itunesId, s.saves]);
 
 describe("getTrending", () => {
-  it("ranks songs by how many visitors saved them this week", async () => {
+  it("ranks songs by how many visitors have them saved", async () => {
     await saved(1, 2, HOUR);
     await saved(2, 4, DAY);
     await saved(3, 3, 2 * DAY);
@@ -50,11 +50,16 @@ describe("getTrending", () => {
     ]);
   });
 
-  it("counts only saves from the last 7 days", async () => {
-    await saved(1, 3, 7 * DAY + HOUR);
-    await saved(1, 2, 7 * DAY - HOUR);
+  // All time, so a quiet week doesn't empty the list
+  it("counts saves of any age", async () => {
+    await saved(1, 2, 400 * DAY);
+    await saved(2, 1, 30 * DAY);
+    await saved(2, 2, HOUR);
 
-    expect(await songs()).toEqual([[1, 2]]);
+    expect(await songs()).toEqual([
+      [2, 3],
+      [1, 2],
+    ]);
   });
 
   it("leaves out a song only one visitor saved", async () => {
@@ -84,7 +89,7 @@ describe("getTrending", () => {
     await saved(1, 1, 2 * DAY, { title: "Old title", previewUrl: "https://audio.example/old.m4a" });
     await saved(1, 1, HOUR, { title: "New title", previewUrl: "https://audio.example/new.m4a" });
 
-    const { songs } = await getTrending({ db, now });
+    const { songs } = await getTrending({ db });
 
     expect(songs).toEqual([
       {
@@ -100,7 +105,7 @@ describe("getTrending", () => {
     ]);
   });
 
-  it("says which week it counted", async () => {
-    expect(await getTrending({ db, now })).toEqual({ since: new Date(now.getTime() - 7 * DAY).toISOString(), songs: [] });
+  it("answers an empty list when nothing has two saves", async () => {
+    expect(await getTrending({ db })).toEqual({ songs: [] });
   });
 });

@@ -1,6 +1,7 @@
-import { mountSuspended } from "@nuxt/test-utils/runtime";
+import { mountSuspended, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
+import { flushPromises } from "@vue/test-utils";
 import App from "../app.vue";
 import IndexPage from "./index.vue";
 
@@ -66,6 +67,59 @@ describe("index page", () => {
     expect(page.findAll("a").some((a) => a.attributes("href") === "/stats")).toBe(false);
   });
 
+  describe("top saves link", () => {
+    let trending: { title: string }[] = [];
+    registerEndpoint("/api/trending", () => ({ songs: trending }));
+    const link = (page: Page) => page.findAll("a").find((a) => a.attributes("href") === "/trending");
+
+    // An empty list is a dead end, so the way in only shows once there is something to see
+    it("isn't there while no song is trending", async () => {
+      trending = [];
+      clearNuxtData();
+      const page = await open();
+      await flushPromises();
+      expect(link(page)).toBeUndefined();
+    });
+
+    it("sits at the far end of the mode switch's row once songs are trending", async () => {
+      trending = [{ title: "Song 1" }];
+      clearNuxtData();
+      const page = await open();
+      await vi.waitFor(() => expect(link(page)?.text()).toBe("Top saves →"));
+      const row = link(page)!.element.parentElement!;
+      expect(row.querySelector('[role="radiogroup"], fieldset')).not.toBeNull();
+      expect(row.className).toContain("justify-between");
+    });
+  });
+
+  describe("saved songs link", () => {
+    const savedSong = (n: number) => ({
+      itunesId: n,
+      artistMbid: id(100 + n),
+      artist: `Artist ${n}`,
+      title: `Song ${n}`,
+      previewUrl: null,
+      artworkUrl: null,
+      addedAt: "2026-12-14T10:00:00.000Z",
+    });
+    afterEach(() => useCollectionStore().$patch({ songs: [], loaded: false }));
+
+    // A first visit has one thing to do: pick artists
+    it("isn't there before anything is saved", async () => {
+      useCollectionStore().$patch({ songs: [], loaded: true });
+      const page = await open();
+      expect(page.findAll("a").some((a) => a.attributes("href") === "/collection")).toBe(false);
+    });
+
+    it("leads to the saved songs once there are some", async () => {
+      useCollectionStore().$patch({ songs: [savedSong(1), savedSong(2)], loaded: true });
+      const page = await open();
+      const link = page.findAll("a").find((a) => a.attributes("href") === "/collection")!;
+      expect(link.find(".short\\:hidden").text()).toBe("Your saved songs");
+      expect(link.text()).toContain("(2) →");
+    });
+  });
+
   it("shows no placeholder text before any artist is added", async () => {
     const page = await open();
     expect(page.text()).not.toContain("Your artists will appear here");
@@ -87,14 +141,14 @@ describe("index page", () => {
     expect(tags()).toEqual(["Tame Impala", "Kokoroko"]);
   });
 
-  it("asks for a seed before recommending", async () => {
+  // The disabled button is the only cue: a line beside it repeated it and crowded the row
+  it("keeps Recommend disabled until there is a seed, with no hint beside it", async () => {
     const page = await open();
     expect(recommendButton(page).attributes("disabled")).toBeDefined();
-    expect(page.text()).toContain("Add an artist first");
+    expect(page.text()).not.toContain("Add an artist first");
     useSeedsStore().add(TAME);
     await nextTick();
     expect(recommendButton(page).attributes("disabled")).toBeUndefined();
-    expect(page.text()).not.toContain("Add an artist first");
   });
 
   it("removes a seed from the list", async () => {

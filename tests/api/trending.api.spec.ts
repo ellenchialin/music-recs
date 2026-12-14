@@ -25,7 +25,7 @@ test.beforeEach(async () => {
   await sql`delete from rate_limits where key like 'collection:%' or key like 'trending:%' or key like 'newVisitor:%'`;
 });
 
-test("a song two visitors saved this week is trending, in the documented shape", async ({ playwright, request }) => {
+test("a song two visitors saved is trending, in the documented shape", async ({ playwright, request }) => {
   const [artist] = await cachedArtists(1);
   for (let i = 0; i < 2; i++) {
     // Each request context has its own cookie jar: a new visitor each time

@@ -1018,3 +1018,36 @@ Reviewers: security-abuse, performance, abstraction-skeptic, eval-integrity; rul
 | 4 | Portfolio cost | NestJS is no longer in the deployed stack; its code stays in git history and concepts sections 23, 28, 29, 31 | Accepted by the user | A side project's simplicity first; the path (built, measured, removed) is the story |
 | 5 | Part 4 review S1 (polling keeps Neon awake) and Part 5c review S2 (transaction held during the MusicBrainz call) | Closed: the code they were about is gone | Closed | — |
 | 6 | When to bring background work back | Only for a measured problem; `waitUntil` or a daily Vercel Cron before any new service | Recorded | — |
+
+## 2026-12-14 · Part 7: Save, the saved songs page and trending on screen
+
+Backend plan from here (job-skills gap check, 2026-12-14): only what the project was missing anyway. Part 7 puts the finished collection and trending APIs on screen, Part 8 adds HTTP tests for the Taste Check's rules, Part 9 rewrites the README. Not doing: MongoDB, Express/NestJS or a separate API service, auth, a Swagger UI page.
+
+| # | Question | Decision | Status | Why |
+|---|---|---|---|---|
+| 1 | Where the saved songs and trending live | First one page, `/collection`, with trending below the saved songs. Then split: `/trending` is its own page, linked from home | Changed by the user | Saved songs are "mine", trending is discovery; on one page they read as one kind of list. Home is where discovery starts |
+| 1b | The home link to `/trending` | "This week's top saves →" at the far right of the mode switch's row (`justify-between`), only when the list has songs; fetched in the browser like the page | Chosen by the user (placement), adopted (condition) | Pushed apart and worded as a destination, it doesn't read as a third mode; hidden while empty, it never leads to "Nothing yet" |
+| 2 | How visitors find it without a nav bar | "Saved (n) →" in the recommendations header, where Save is; on the home page "Your saved songs (n) →" only once n ≥ 1 | Chosen by the user | Keeps the home page's one action for a first visit (same reason the results link left it) |
+| 3 | Save feedback | Optimistic: the button shows the last click at once; writes queue in click order; a failure falls back to the server's last answer and says so | Adopted | Out-of-order answers to quick clicks would leave the button and the server disagreeing. Mutation-checked: running writes at once turns the order test red |
+| 4 | Where trending is fetched | In the browser (`useFetch` with `server: false`) | Adopted | The CDN caches `/api/trending` for a minute; a server render calls the route in-process and would skip that cache, querying Postgres on every visit |
+| 5 | Phone layout | The trending save count gets its own line; on short screens the home link reads "Saved (n) →" | Adopted | Checked in the browser at 375×812 and 740×360: the count was cut off, and the long label would wrap under Recommend |
+| 5b | A blue ring around the heart after a click | The heart's icon ignores pointer events; the click focuses the button, whose ring is for keyboards only. E2E: `toBeFocused` on the button | Fixed | Chrome let the `motion.svg` take focus and drew its own default ring on it |
+| 5c | Keyboard focus rings missing site-wide | Dropped `focus:outline-none` wherever a `focus-visible:outline-*` ring follows (6 places); headings focused by code keep it. E2E: `focus-ring.spec.ts`, and the heart's ring in `collection.spec.ts` | Fixed | In Tailwind 4 `focus:outline-none` sets the outline style to none and `focus-visible:outline-3` doesn't set it back, so the ink rings never drew. A mouse click on a button isn't `:focus-visible`, so no ring appears on click |
+| 6 | The home page scrolls 17 px at 740×360 | Not fixed here | Follow-up | It already did before this change (measured with the new link hidden) |
+| 7 | Trending's window | All time instead of the last 7 days; copy "Top saves", the API drops `since` | Chosen by the user | Little traffic means a 7-day list is often empty |
+| 8 | Count on read, or keep a counter table | Count on read | Chosen by the user | Simplest, and behind the CDN the count runs about once a minute. Measured at 1M saves: ~425 ms without help. Revisit with a counter table (one row per song, updated in the save/remove transaction) if the measured query passes ~100 ms on real data |
+| 9 | The index for all-time trending | `(itunes_id, added_at)` replaces `(added_at)` (migration 0020) | Adopted | At 1M saves: ~175–215 ms with it (index-only scan, counted in song order, no spill to disk), ~425 ms with no index for it, 1,160 ms with no index at all (the latest-copy lookups scan the table). `(added_at)` had nothing left to filter |
+
+## 2026-12-14 · Review of Part 7 (`/review-panel`, the uncommitted change)
+
+Reviewers: security-abuse, eval-integrity, a11y, performance, abstraction-skeptic. The judge reran every piece of evidence.
+
+| # | Finding | Ruling | Status | What was done |
+|---|---|---|---|---|
+| S1 | Every page now loads the collection, and a read without a cookie still wrote a rate-limit row: a Postgres write (and a Neon wake-up) on every first visit, for a constant answer | Must fix | Fixed | `GET /api/collection` answers the empty list before the rate limit when there's no cookie; any cookie is still counted. API test "reading without a cookie leaves nothing in the database" (red without the fix); the 429 test now reads with a cookie |
+| A1 | On /collection, Remove from the keyboard dropped focus to `<body>`, and the removal wasn't announced | Must fix | Fixed | Focus moves to the next song's Remove, else the previous one, else the heading; the live region says "Removed X. N saved." The reviewer's E2E test (red without the fix; it now waits for the save before leaving the page) and two component tests |
+| K1 | `toggle()`'s result type had no reader; `saves()` was a one-line helper | Follow-up | Done | `toggle()` resolves to nothing; the template writes the count |
+| — | `/api/trending` with a random query string may skip the CDN | Rejected (unproven) | Open | Not reproducible locally. The rate-limit comment now matches the all-time query |
+| — | No loading status on /trending, saves not announced, the heart losing focus when the record changes under it, Remove's target size, 200% zoom | Rejected (unproven) | Open | No test showed them |
+| — | Performance: extra requests on home, possible layout shift, all-time cost, /trending LCP | Rejected (unproven) | Open | Nothing measured; the all-time cost is decision #8 above, and S1 removed the database work behind one of the requests |
+

@@ -588,7 +588,7 @@ The gap grows with the table: a Seq Scan reads every row, so 10× the data is 10
 **What wasn't added, and why**:
 - **An index for sorting songs**: the songs query still has a `Sort` step after the index lookup, but sorting at most 20 rows takes microseconds. Every index slows every insert and takes disk, so it has to earn its place.
 - **`blind_tests (visitor_id)`**: the cascade on visitor delete would scan `blind_tests`, but the app never deletes visitors, and every `blind_tests` query filters by its primary key. It's worth adding the day a "delete my data" route exists.
-- **The trending index** (`added_at`): added in Part 5 with the query it serves, and measured against it (section 30).
+- **The trending index**: `(added_at)` in Part 5 for a 7-day window, replaced by `(itunes_id, added_at)` when trending became all-time; each measured against the query it serves (section 30).
 
 **Read an EXPLAIN like this**: read from the innermost node outward. `Seq Scan` reads the whole table; `Index Scan` or `Bitmap Index Scan` reads only matching entries. `actual time` is real milliseconds; `cost` is only the planner's estimate. `Trigger for constraint …` lines are the time spent by foreign keys.
 
@@ -823,6 +823,19 @@ The script runs the route's own SQL (`trendingQuery`), not a copy: an earlier co
 - **On Neon, pages matter more than local milliseconds**: a page not in memory comes from remote storage.
 - **About 35 ms is left, on every request**, for a list that is the same for everyone and changes slowly. So it is computed about once a minute instead (below).
 
+**Update 2026-12-14: all time, and a different index.** Trending now counts every save, so a quiet week can't empty the list. Without a time filter, `(added_at)` has nothing left to find, and the whole table has to be counted. Two ways to count it, measured on the same million saves:
+
+| | Plan | Time |
+|---|---|---|
+| No index for it | Read every row, count in a hash table (spills to disk: 192,000 songs), sort | about 425 ms |
+| Index on `(itunes_id, added_at)` | Read the index in song order, count each song as its rows go by, never touch the table | about 175–215 ms |
+
+> **Frontend analogy**: counting votes from a pile of ballots needs a tally sheet (the hash table). If the ballots arrive already sorted by candidate, you count one candidate, write the total, move on: no tally sheet. An index is the ballots, sorted.
+
+- **Index-only scan**: both columns the count needs (`itunes_id`, `added_at`) are in the index, so the table itself isn't read for the count.
+- **The same index finds each winner's latest copy** (`itunes_id = … and added_at = …`). Without it, `pnpm db:explain-collections` measured 1,160 ms: each of the ten lookups walked the whole table.
+- **Not chosen: a counter table** (one row per song, +1 on save, −1 on remove, in the same transaction). Reads would take under a millisecond whatever the size, at the cost of a second write per save and a test that the counts never drift from the rows. Counting on read stays simpler while the CDN asks once a minute; the counter is the next step if the count grows slow. (Decided 2026-12-14, `docs/ai-log.md`.)
+
 **Two traps the measurement fell into first** (worth knowing for any benchmark):
 - **A seed that wasn't random.** `cross join lateral (select random() …)` that doesn't refer to the outer row gets cached by Postgres (a "Memoize" node), so every collection got the same ten songs at the same ten times. The first numbers measured that, not reality. Fixed by calling `random()` in the select list. Always check the seeded data (`count(distinct …)`, `min`/`max`) before trusting a plan.
 - **"Without the index" that still had an index.** A constraint added later, `collection_items_artist (collection_id, artist_mbid)`, also starts with `collection_id`, so dropping the other two left the planner a third way in. The script now drops all three.
@@ -893,3 +906,23 @@ docker compose exec db psql -U app -d music -c "insert into artist_warm_requests
 **What it cost to find out**: a NestJS worker, a BullMQ queue in Redis, then a Postgres queue, each built and tested before the measurement that undid it. Kept in git and in sections 23, 28, 29 and 31. The habit worth keeping: before adding a moving part, write down what breaks without it, and check that against how the existing code already behaves.
 
 **When to bring background work back**: a measured problem, such as visitors waiting on refreshes, or one site-wide budget not enough. The cheapest steps first: `waitUntil` after a response in Nitro, or a daily Vercel Cron, not a new service.
+
+## 33. Optimistic UI, and writes in click order
+
+> **Frontend analogy**: TanStack Query's `onMutate` / `onError` rollback, or a "Like" button that turns red before the request returns.
+
+**The idea**: the button shows what the visitor asked for at once (`wanted`), and the server's answer becomes the truth when it arrives. `app/stores/collection.ts` keeps two things apart:
+- `songs`: the last list the server sent back.
+- `wanted`: clicks the server hasn't confirmed yet, artist → saved or not. `isSaved` reads `wanted` first, then `songs`; `count` adds the difference.
+
+**Why a queue**: three quick clicks send PUT, DELETE, PUT. If they run at the same time, the answers can come back in any order, and the server may finish on DELETE while the button says Saved. The store chains each write onto the previous one (`queue = queue.then(write)`), so the server sees them in click order and ends where the last click left it. The test "sends quick clicks one at a time, in order" fails as soon as the chain is replaced by `Promise.all`.
+
+**When a write fails**: only the newest click for that artist clears `wanted` and reports the error, so an old write finishing late can't undo a newer click on screen. With `wanted` cleared, the button falls back to `songs`, which is the server's last word: the click is undone without remembering what came before it.
+
+**Alternatives**:
+- *Wait for the server* (disable the button until it answers): simpler, but every Save feels slow on a phone.
+- *Cancel the older request* (AbortController): the browser stops waiting, but the server may still have done the write, so order isn't guaranteed.
+- *Collapse clicks* (send only the last state after a pause): fewer requests, but a click is lost if the tab closes during the pause. The PUT/DELETE pair is idempotent, so the queue's extra requests are harmless.
+
+**How to check it yourself**: open `/collection`, then in DevTools set the network to "Slow 3G" and press Save on a trending song three times quickly. The button settles on Saved, and the Network tab shows PUT, DELETE, PUT, each starting after the previous one ends.
+

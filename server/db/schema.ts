@@ -206,10 +206,10 @@ export const collectionItems = pgTable(
     // The Save button and its URL name the artist, so one song per artist: saving an artist whose
     // cached song changed since doesn't add a second song, and unsaving removes exactly one
     unique("collection_items_artist").on(t.collectionId, t.artistMbid),
-    // Trending reads the last 7 days of saves. Rows arrive in time order, so this week's rows sit
-    // together on disk and the index reads about a tenth of the pages a full scan does (measured
-    // in scripts/explain-collections.ts)
-    index("collection_items_added_at").on(t.addedAt),
+    // Trending counts every save per song, then finds each winner's latest copy. Read in song order,
+    // the count needs no hash table (at a million saves: ~175 ms against ~425 ms with a spill to
+    // disk), and the latest copy is one lookup (measured in scripts/explain-collections.ts)
+    index("collection_items_song_added_at").on(t.itunesId, t.addedAt),
     check("collection_items_position_range", sql`${t.position} between 0 and 19`),
   ],
 );

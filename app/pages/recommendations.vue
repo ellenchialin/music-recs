@@ -288,6 +288,9 @@ watch(heading, (el, previous) => {
   el.focus({ preventScroll: true });
 });
 
+const collection = useCollectionStore();
+onMounted(() => void collection.load());
+
 useHead({ title: () => (currentLevel.value?.artist ? `More like ${currentLevel.value.artist.name} · Music Recs` : "Music Recs") });
 useShareMeta(() => ({
   title: query.value ? `Records like ${seedsLabel(query.value.seeds)}` : "Music Recs",
@@ -331,14 +334,21 @@ useShareMeta(() => ({
           </li>
         </ol>
       </nav>
-      <!-- Always tests the original seeds' recommendations, whichever level is showing -->
-      <NuxtLink
-        v-if="query"
-        :to="tasteCheckLocation(query.seeds, query.popularity)"
-        class="shrink-0 self-end font-bold whitespace-nowrap underline underline-offset-4 sm:self-auto"
-      >
-        Fit your taste? →
-      </NuxtLink>
+      <!-- One row of links, so phones keep a single line under the breadcrumb -->
+      <div class="flex shrink-0 items-baseline gap-4 self-end whitespace-nowrap sm:self-auto">
+        <!-- Always tests the original seeds' recommendations, whichever level is showing -->
+        <NuxtLink
+          v-if="query"
+          :to="tasteCheckLocation(query.seeds, query.popularity)"
+          class="font-bold underline underline-offset-4"
+        >
+          Fit your taste? →
+        </NuxtLink>
+        <!-- Next to where records are saved, so the count visibly goes up on Save -->
+        <NuxtLink to="/collection" class="font-bold underline underline-offset-4 tabular-nums">
+          Saved ({{ collection.count }}) →
+        </NuxtLink>
+      </div>
     </header>
 
     <main class="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col overflow-x-clip px-4 pt-4 pb-4 sm:px-8 sm:pt-6 sm:pb-6">

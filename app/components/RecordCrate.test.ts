@@ -1,4 +1,5 @@
-import { mountSuspended } from "@nuxt/test-utils/runtime";
+import { mountSuspended, registerEndpoint } from "@nuxt/test-utils/runtime";
+import { createError } from "h3";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RecommendationCard } from "~~/shared/types/recommendations";
 import RecordCrate from "./RecordCrate.vue";
@@ -296,5 +297,89 @@ describe("RecordCrate", () => {
   it("names each cover once for screen readers", async () => {
     const wrapper = await mountCrate();
     expect(wrapper.findAll('img[alt="Album cover for Khruangbin Hit by Khruangbin"]')).toHaveLength(1);
+  });
+
+  describe("Save", () => {
+    const KHRUANGBIN = "00000000-0000-4000-8000-0000000000c1";
+    const saveable = [{ ...cards[0]!, mbid: KHRUANGBIN }, cards[1]!, { ...cards[2]!, mbid: "00000000-0000-4000-8000-0000000000c3" }];
+    const mountSaveable = () => mountSuspended(RecordCrate, { props: { cards: saveable } });
+    const saveButton = (wrapper: Awaited<ReturnType<typeof mountSaveable>>) => wrapper.find('[data-testid="save"]');
+    const saved = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        itunesId: i,
+        artistMbid: `00000000-0000-4000-8000-${String(900 + i).padStart(12, "0")}`,
+        artist: `Artist ${i}`,
+        title: `Song ${i}`,
+        previewUrl: null,
+        artworkUrl: null,
+        addedAt: "2026-12-14T10:00:00.000Z",
+      }));
+    let stop: (() => void)[] = [];
+    afterEach(() => {
+      stop.forEach((s) => s());
+      stop = [];
+      // The app's one Pinia outlives each mount: start every test from an unloaded collection
+      useCollectionStore().$patch({ songs: [], loaded: false, error: null });
+    });
+    function serve(songs: ReturnType<typeof saved>, put: () => unknown = () => ({ name: "Saved songs", songs: [...songs, { ...saved(1)[0]!, artistMbid: KHRUANGBIN }], limit: 20 })) {
+      stop.push(registerEndpoint("/api/collection", { method: "GET", handler: () => ({ name: "Saved songs", songs, limit: 20 }) }));
+      stop.push(registerEndpoint(`/api/collection/songs/${KHRUANGBIN}`, { method: "PUT", handler: put }));
+    }
+
+    it("saves the selected record and shows it as saved", async () => {
+      serve([]);
+      const wrapper = await mountSaveable();
+      expect(saveButton(wrapper).attributes("aria-pressed")).toBe("false");
+      expect(saveButton(wrapper).attributes("aria-label")).toBe("Save Khruangbin Hit by Khruangbin");
+
+      await saveButton(wrapper).trigger("click");
+
+      expect(saveButton(wrapper).attributes("aria-pressed")).toBe("true");
+    });
+
+    // On the cover it reads as "this record"; held by the cover itself, it travels with it
+    // instead of hanging still while the covers slide underneath
+    it("rides on the selected cover and moves to the next one selected", async () => {
+      serve([]);
+      const wrapper = await mountSaveable();
+      const slides = () => wrapper.findAll('[aria-roledescription="slide"]');
+      const hasHeart = (i: number) => slides()[i]!.find('[data-testid="save"]').exists();
+      expect(info(wrapper).find('[data-testid="save"]').exists()).toBe(false);
+      expect([hasHeart(0), hasHeart(2)]).toEqual([true, false]);
+
+      await slides()[2]!.trigger("click");
+
+      await vi.waitFor(() => expect([hasHeart(0), hasHeart(2)]).toEqual([false, true]));
+    });
+
+    it("offers no Save for a record without an artist ID", async () => {
+      serve([]);
+      const wrapper = await mountSaveable();
+      await button(wrapper, "Next record").trigger("click");
+      expect(saveButton(wrapper).exists()).toBe(false);
+    });
+
+    it("says the collection is full instead of saving a 21st song", async () => {
+      serve(saved(20));
+      const wrapper = await mountSaveable();
+      await vi.waitFor(() => expect(useCollectionStore().loaded).toBe(true));
+
+      await saveButton(wrapper).trigger("click");
+
+      expect(saveButton(wrapper).attributes("aria-pressed")).toBe("false");
+      expect(info(wrapper).text()).toContain("Your collection is full");
+    });
+
+    it("goes back to Save and says so when saving fails", async () => {
+      serve([], () => {
+        throw createError({ statusCode: 500 });
+      });
+      const wrapper = await mountSaveable();
+
+      await saveButton(wrapper).trigger("click");
+
+      await vi.waitFor(() => expect(info(wrapper).text()).toContain("Couldn't save"));
+      expect(saveButton(wrapper).attributes("aria-pressed")).toBe("false");
+    });
   });
 });

@@ -2006,12 +2006,6 @@
       "Trending": {
         "type": "object",
         "properties": {
-          "since": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "Start of the window: seven days before the request"
-          },
           "songs": {
             "maxItems": 10,
             "type": "array",
@@ -2061,7 +2055,7 @@
                   "type": "integer",
                   "minimum": 2,
                   "maximum": 9007199254740991,
-                  "description": "Visitors who saved it in the window and still have it saved"
+                  "description": "Visitors who have it saved"
                 },
                 "lastSavedAt": {
                   "type": "string",
@@ -2085,11 +2079,10 @@
           }
         },
         "required": [
-          "since",
           "songs"
         ],
         "additionalProperties": false,
-        "description": "The songs saved most this week, over all visitors"
+        "description": "The songs saved most of all time, over all visitors"
       },
       "Collection": {
         "type": "object",

@@ -43,8 +43,8 @@ try {
   );
 
   // The route's own query, not a copy: an earlier copy measured one aggregate where the route had five
-  const trending = new PgDialect().sqlToQuery(trendingQuery(new Date(Date.now() - 7 * 24 * 3600 * 1000)));
-  await compare("Trending: the songs saved most in the last 7 days", ["collection_items_added_at"], (tx) =>
+  const trending = new PgDialect().sqlToQuery(trendingQuery());
+  await compare("Trending: the songs saved most of all time", ["collection_items_song_added_at"], (tx) =>
     tx.unsafe(`explain (analyze, buffers) ${trending.sql}`, trending.params as postgres.ParameterOrJSON<never>[]),
   );
 } finally {
@@ -74,7 +74,7 @@ async function seed() {
              now() - random() * interval '90 days' as at
       from collections c cross join generate_series(1, ${ITEMS_PER_COLLECTION}) n
     ) s
-    -- In time order, as saves arrive in production: this week's rows end up together on disk
+    -- In time order, as saves arrive in production
     order by at`;
   await sql.unsafe(`comment on table collection_items is '${SEED_VERSION}'`);
   // Fresh statistics, so the planner knows the table sizes like it would in production

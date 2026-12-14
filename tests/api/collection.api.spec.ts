@@ -46,6 +46,15 @@ test("an empty collection for a visitor without a cookie, and no cookie is set b
   expect(res.headers()["set-cookie"]).toBeUndefined();
 });
 
+// Every page asks for the collection on load, first visits included. Without a cookie the answer
+// is a constant, so counting it in the rate limit was a Postgres write (and a Neon wake-up) for
+// nothing (review S1, 2026-12-14)
+test("reading without a cookie leaves nothing in the database", async ({ request }) => {
+  for (let i = 0; i < 3; i++) expect((await request.get("/api/collection")).status()).toBe(200);
+
+  expect(await sql`select key from rate_limits where key like 'collection:%'`).toEqual([]);
+});
+
 test("saving copies the song from the server's cache and starts an httpOnly visitor cookie", async ({ request }) => {
   const [artist] = artists;
   const res = await save(request, artist!.mbid);
@@ -138,9 +147,13 @@ test("a write from another site answers 403 and saves nothing (CSRF)", async ({ 
   expect((await (await request.get("/api/collection")).json()).songs).toEqual([]);
 });
 
+// With a cookie: a cookie-less read is a constant answer that isn't counted. Any well-formed one
+// counts, so no save is needed (a save would make a new visitor, whose own hourly limit the
+// browser tests running alongside share)
 test("too many requests in a minute answer 429 with Retry-After", async ({ request }) => {
-  let res = await request.get("/api/collection");
-  for (let i = 0; i < 60 && res.status() !== 429; i++) res = await request.get("/api/collection");
+  const read = () => request.get("/api/collection", { headers: { cookie: `visitor_id=${randomUUID()}` } });
+  let res = await read();
+  for (let i = 0; i < 60 && res.status() !== 429; i++) res = await read();
 
   await expectError(res, 429);
   expect(Number(res.headers()["retry-after"])).toBeGreaterThan(0);

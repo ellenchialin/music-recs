@@ -134,7 +134,7 @@ const optionId = (i: number) => `seed-suggestion-${i}`;
       aria-describedby="seed-input-hint"
       :disabled="store.isFull || locked"
       placeholder="e.g. Tame Impala"
-      class="mt-2 w-full border-3 border-ink bg-paper short:mt-0 px-4 py-2.5 text-lg sm:py-3 text-ink placeholder:text-ink/50 focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ink disabled:opacity-60"
+      class="mt-2 w-full border-3 border-ink bg-paper short:mt-0 px-4 py-2.5 text-lg sm:py-3 text-ink placeholder:text-ink/50 focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ink disabled:opacity-60"
       @keydown="onKeydown"
       @focus="reopen"
       @blur="dismiss"

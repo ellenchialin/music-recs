@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import type { Trending } from '~~/shared/types/collection'
 import { AnimatePresence, motion } from 'motion-v'
-import { MIN_SEEDS } from '~/stores/seeds'
 import { MAX_DESCRIPTION_LENGTH } from '~~/shared/types/describe'
 import {
   parseRecommendationsQuery,
@@ -8,6 +8,10 @@ import {
 } from '~/utils/recommendations-route'
 
 const store = useSeedsStore()
+// In the browser: the CDN caches /api/trending, a server render would query Postgres each visit
+const { data: trending } = useFetch<Trending>('/api/trending', { server: false, retry: 0 })
+const collection = useCollectionStore()
+onMounted(() => void collection.load())
 const route = useRoute()
 const router = useRouter()
 
@@ -29,13 +33,6 @@ const example = ref(0)
 useIntervalFn(() => {
   if (!description.value) example.value = (example.value + 1) % EXAMPLES.length
 }, 4000)
-
-const hint = computed(() => {
-  // Short, like "Add an artist first", so it stays beside the wider "Find artists"
-  if (mode.value === 'vibe')
-    return description.value.trim() ? '' : 'Describe it first'
-  return store.seeds.length < MIN_SEEDS ? 'Add an artist first' : ''
-})
 
 // Entrance delays in seconds
 const intro = {
@@ -124,13 +121,21 @@ function findArtists() {
           :transition="{ ...spring.smooth, delay: intro.input }"
           class="flex flex-col gap-y-3 short:gap-y-2"
         >
-          <SegmentedChoice
-            v-model="mode"
-            :options="MODES"
-            name="start-mode"
-            legend="Start from"
-            class="self-start"
-          />
+          <!-- The mode switch on the left, the top saves link pushed to the far right, so the link
+               doesn't read as a third mode. It only shows once something is trending -->
+          <div class="flex items-center justify-between gap-6">
+            <SegmentedChoice
+              v-model="mode"
+              :options="MODES"
+              name="start-mode"
+              legend="Start from"
+            />
+            <NuxtLink
+              v-if="trending?.songs.length"
+              to="/trending"
+              class="shrink-0 text-sm font-bold whitespace-nowrap underline underline-offset-4 sm:text-base"
+            >Top saves →</NuxtLink>
+          </div>
           <!-- Both ways share one grid cell, so the block is always as tall as the taller one and
                switching moves nothing. The other one stays laid out but invisible and inert -->
           <div class="grid">
@@ -204,7 +209,7 @@ function findArtists() {
                 v-model="description"
                 :maxlength="MAX_DESCRIPTION_LENGTH"
                 :placeholder="EXAMPLES[example]"
-                class="mt-2 h-24 w-full resize-none border-3 border-ink bg-paper px-4 py-2.5 text-lg text-ink placeholder:text-ink/50 focus:outline-none focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ink short:mt-0 short:h-14"
+                class="mt-2 h-24 w-full resize-none border-3 border-ink bg-paper px-4 py-2.5 text-lg text-ink placeholder:text-ink/50 focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ink short:mt-0 short:h-14"
                 @keydown.enter.exact.prevent="findArtists"
               />
               <p
@@ -244,7 +249,13 @@ function findArtists() {
         >
           Recommend
         </motion.button>
-        <p v-if="hint" class="text-base font-medium">{{ hint }}</p>
+        <!-- Only for visitors who have saved something: a first visit has one thing to do. Short
+             screens get the short label, which stays on the button's row instead of adding one -->
+        <NuxtLink
+          v-if="collection.count > 0"
+          to="/collection"
+          class="text-sm font-bold underline underline-offset-4 tabular-nums sm:text-base"
+        ><span class="short:hidden">Your saved songs</span><span class="tall:hidden">Saved</span> ({{ collection.count }}) →</NuxtLink>
       </motion.div>
     </div>
 
