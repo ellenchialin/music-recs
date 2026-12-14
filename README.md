@@ -104,13 +104,13 @@ Postgres 17 holds everything: the cache of outside data, rate-limit counters, Ta
 
 ## Testing
 
-Written test first. 698 Vitest tests and 40 Playwright tests, in five layers, each proving something the one below can't:
+Written test first. 702 Vitest tests and 40 Playwright tests, in five layers, each proving something the one below can't:
 
 | Layer | Count | Runs against | Proves |
 |---|---:|---|---|
 | Unit | 257 | Pure functions in Node | The algorithm, the statistics, rate-limit maths, parsing every outside API's recorded responses |
-| Database | 181 | A real Postgres (`music_test`) | Services and caches: transactions, constraints, the queries themselves |
-| Components | 260 | Vue in happy-dom | Pages and components: what's shown, keyboard focus, the optimistic Save |
+| Database | 184 | A real Postgres (`music_test`) | Services and caches: transactions, constraints, the queries themselves |
+| Components | 261 | Vue in happy-dom | Pages and components: what's shown, keyboard focus, the optimistic Save |
 | API | 31 | HTTP to the production build | Status codes, cookies, CSRF, rate limits, and that every answer matches its OpenAPI contract |
 | End-to-end | 9 | Chromium on the production build | The main flows: pick an artist and play a preview, Explore, the Taste Check, save and remove a song, a full collection on a touch phone |
 

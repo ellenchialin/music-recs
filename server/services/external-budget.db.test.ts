@@ -104,6 +104,18 @@ function upstream(body: unknown, ...statuses: number[]) {
 
 const noWait = async () => {};
 
+// An upstream that never answers, until the request is cancelled
+function silent() {
+  let calls = 0;
+  const signals: (AbortSignal | undefined)[] = [];
+  const fetch = (_input: string | URL | Request, init?: RequestInit) => {
+    calls++;
+    signals.push(init?.signal ?? undefined);
+    return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+  };
+  return { fetch, calls: () => calls, signals };
+}
+
 // The budget is charged per request sent upstream, not per method: one getArtists or getPopularity
 // call sends a request per batch of 100
 describe("budgetedMusicbrainzFetch", () => {
@@ -176,6 +188,38 @@ describe("budgetedMusicbrainzFetch", () => {
     expect(waits).toEqual([]);
   });
 
+  // A hung connection otherwise waits until the hosting platform stops the function, and the
+  // search box waits with it (smoke test, 2026-12-14)
+  it("gives up on a request MusicBrainz doesn't answer, without resending it", async () => {
+    const fake = silent();
+    const client = createMusicbrainzClient({
+      fetch: budgetedMusicbrainzFetch({ db, now: () => at("12:00:10"), fetch: fake.fetch, sleep: noWait, timeoutMs: 50 }),
+    });
+
+    await expect(client.searchArtists("jungle")).rejects.toMatchObject({ name: "MusicbrainzError", status: 0 });
+    expect(fake.calls()).toBe(1);
+  });
+
+  it("gives every request five seconds by default", async () => {
+    const fake = upstream({ artists: [] }, 200);
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const watching = async (input: string | URL | Request, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return fake.fetch();
+    };
+    const timeouts: number[] = [];
+    const original = AbortSignal.timeout;
+    AbortSignal.timeout = (ms: number) => (timeouts.push(ms), original.call(AbortSignal, ms));
+    try {
+      await createMusicbrainzClient({ fetch: budgetedMusicbrainzFetch({ db, now: () => at("12:00:10"), fetch: watching, sleep: noWait }) }).searchArtists("jungle");
+    } finally {
+      AbortSignal.timeout = original;
+    }
+
+    expect(timeouts).toEqual([5000]);
+    expect(signals[0]).toBeInstanceOf(AbortSignal);
+  });
+
   it("gives up with a MusicbrainzError after the second connection is dropped too", async () => {
     const fake = upstream({ artists: [] }, 0);
 
@@ -200,6 +244,14 @@ describe("budgetedListenbrainzFetch", () => {
 
     await expect(listenbrainz(fake).getSimilar(["00000000-0000-4000-8000-000000000000"])).resolves.toBeInstanceOf(Map);
     expect(fake.calls()).toBe(2);
+  });
+
+  it("gives up on a request ListenBrainz doesn't answer", async () => {
+    const fake = silent();
+    const client = createListenbrainzClient({ fetch: budgetedListenbrainzFetch({ db, now: () => at("12:00:10"), fetch: fake.fetch, timeoutMs: 50 }) });
+
+    await expect(client.getPopularity(mbids(1))).rejects.toBeInstanceOf(ListenbrainzError);
+    expect(fake.calls()).toBe(1);
   });
 
   it("has a budget of its own, apart from MusicBrainz's", async () => {

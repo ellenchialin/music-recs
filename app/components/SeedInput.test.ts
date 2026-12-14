@@ -21,10 +21,13 @@ const searched: string[] = [];
 // Fake search API: the same two artists for any query, 429 for queries starting with "busy",
 // nothing for "zzq…". Waits for `gate` when one is set, like a slow MusicBrainz
 let gate: Promise<void> | null = null;
+// Every search fails, like a MusicBrainz that timed out
+let searchFails = false;
 registerEndpoint("/api/artists/search", async (event) => {
   const q = new URLSearchParams(event.path.split("?")[1]).get("q") ?? "";
   searched.push(q);
   if (gate) await gate;
+  if (searchFails) throw createError({ statusCode: 502, statusMessage: "Music data is unavailable, try again later" });
   if (q.startsWith("busy")) throw createError({ statusCode: 429, statusMessage: "Too many requests" });
   if (q.startsWith("broken")) throw createError({ statusCode: 500, statusMessage: "Server Error" });
   if (q.startsWith("zzq")) return [];
@@ -56,6 +59,7 @@ beforeEach(() => {
   known.length = 0;
   knownFailures = {};
   gate = null;
+  searchFails = false;
 });
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -95,6 +99,22 @@ describe("SeedInput", () => {
     await input.trigger("keydown", { key: "Enter" });
     expect(store.seeds).toEqual([]);
     release();
+    await vi.waitFor(() => expect(store.seeds).toEqual([ref(TAME)]), { timeout: 2000 });
+  });
+
+  // Smoke test, 2026-12-14: the search hung, and Enter waited on it with "Tame Impala" already listed
+  it("adds the match it already has when Enter waits on a search that then fails", async () => {
+    let release!: () => void;
+    gate = new Promise((r) => (release = r));
+    searchFails = true;
+    const { wrapper, input, store } = await mountInput();
+    await input.setValue("tame impala");
+    await vi.waitFor(() => expect(wrapper.findAll('[role="option"]').map((o) => o.text())).toEqual([expect.stringContaining("Tame Impala")]), { timeout: 2000 });
+
+    await input.trigger("keydown", { key: "Enter" });
+    expect(store.seeds).toEqual([]);
+    release();
+
     await vi.waitFor(() => expect(store.seeds).toEqual([ref(TAME)]), { timeout: 2000 });
   });
 

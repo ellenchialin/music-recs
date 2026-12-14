@@ -1084,3 +1084,12 @@ Reviewers: security-abuse, eval-integrity, a11y, performance, abstraction-skepti
 | 5 | The gap between heart and tip is padding inside the tip | The mouse crosses it on the way to "See it"; as margin it left the hover area and closed the tip |
 | 6 | Phone checked with Playwright's `tap()` (real touch events) at 375 px; the disabled heart is tapped with `force`, since Playwright waits for an `aria-disabled` element to become enabled | The browser pane sends mouse clicks even in its phone size |
 
+## 2026-12-14 · Smoke test after deploy: the artist search hung
+
+| # | Finding / decision | Why |
+|---|---|---|
+| 1 | Both smoke runs (desktop and phone) typed "Tame Impala", pressed Enter and waited 15 s for it to be added. The traces show `/api/artists/search` still pending, with the cached "Tame Impala" already listed; a minute later the live search answered in 3.9 s (cold), then 0.4 s | Enter during a search waits for MusicBrainz's ranking, and nothing bounded that wait. A new deploy starts with an empty in-memory search cache, so the smoke test always asks MusicBrainz live |
+| 2 | Every MusicBrainz and ListenBrainz request now gives up after 5 s (`AbortSignal.timeout` in the budgeted fetch both clients use), and isn't resent | Without it a hung connection waits until Vercel stops the function. A failed search already lets Enter take the top match on screen; a new component test covers that case |
+| 3 | iTunes requests have no such limit yet | Follow-up: a hung iTunes lookup would keep a Play button spinning, not block a page. Same fix, in `withItunesBudget` |
+| 4 | Server logs for the hung request weren't available (no Vercel CLI here), so whether MusicBrainz or ListenBrainz hung is unknown | The limit covers both |
+

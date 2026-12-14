@@ -23,6 +23,11 @@ const MUSICBRAINZ_PER_VISITOR_PER_MINUTE = 15;
 const LISTENBRAINZ_PER_MINUTE = 60;
 // MusicBrainz's 503 means "slow down"; a second later it usually answers
 const MUSICBRAINZ_RETRY_MS = 1000;
+// How long a MusicBrainz or ListenBrainz request may take. Both usually answer within a second;
+// without a limit a hung connection waits until the platform stops the function, and a visitor's
+// search waits with it (smoke test, 2026-12-14). Short enough that a search, its retry and the
+// listener lookup after it still end before anyone gives up
+const UPSTREAM_TIMEOUT_MS = 5000;
 // How long to leave iTunes alone after it throttles us
 const BREAKER_MS = 5 * MINUTE;
 
@@ -69,7 +74,7 @@ export function withItunesBudget<T extends Partial<ItunesClient>>(client: T, dep
 }
 
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
-type FetchDeps = Deps & { fetch?: Fetch; sleep?: (ms: number) => Promise<void> };
+type FetchDeps = Deps & { fetch?: Fetch; sleep?: (ms: number) => Promise<void>; timeoutMs?: number };
 
 // The MusicBrainz and ListenBrainz clients send one request per batch, so their budgets wrap fetch
 // itself: every request, batch or retry takes from the budget, and a retry resends only the request
@@ -84,9 +89,13 @@ function budgetedFetch(
   const fetch = deps.fetch ?? globalThis.fetch;
   const limit = deps.limit ?? budget.limit;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const timeoutMs = deps.timeoutMs ?? UPSTREAM_TIMEOUT_MS;
+  // A timeout rejects with a TimeoutError, not a TypeError, so it isn't resent: the upstream that
+  // just hung would most likely hang again
   const send: Fetch = async (input, init) => {
     if (!(await takeFromBudget(deps, budget.name, limit))) throw budget.overBudget();
-    return fetch(input, init);
+    const timeout = AbortSignal.timeout(timeoutMs);
+    return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
   };
   const sendOrResend: Fetch = (input, init) =>
     send(input, init).catch((err: unknown) => {
